@@ -1,26 +1,75 @@
 @import "tailwindcss";
 
-:root {
-  --background: #ffffff;
-  --foreground: #171717;
-}
-
 @theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  --color-maroon-light: #8B1523;
+  --color-maroon: #5C0A14;
+  --color-maroon-dark: #3D0009;
+  
+  --color-gold-light: #E8C97A;
+  --color-gold: #C9A84C;
+  
+  --color-cream: #FDF8F0;
+  --color-base: #0a0003;
+  --color-card-bg: #0f0005;
+
+  --color-text-light: rgba(255, 255, 255, 0.75);
+  --color-text-muted: rgba(255, 255, 255, 0.45);
+
+  --font-serif: Georgia, serif;
+  --font-sans: Arial, Helvetica, sans-serif;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
+:root {
+  --background: #0a0003;
+  --foreground: #ffffff;
 }
 
 body {
   background: var(--background);
   color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  font-family: var(--font-serif);
+  overflow-x: hidden;
+}
+
+.sans {
+  font-family: var(--font-sans);
+}
+
+@layer utilities {
+  .btn-primary {
+    @apply bg-gold text-maroon-dark px-8 py-[14px] border-none rounded-sm text-xs font-bold tracking-[2px] uppercase cursor-pointer font-sans transition-colors hover:bg-gold-light;
+  }
+  .btn-outline {
+    @apply bg-transparent text-white px-7 py-[13px] border border-white/40 rounded-sm text-xs tracking-[2px] uppercase cursor-pointer font-sans transition-colors hover:bg-white/10;
+  }
+  .section-eyebrow {
+    @apply text-[11px] tracking-[3px] text-gold font-sans uppercase mb-3 text-center;
+  }
+  .section-title {
+    @apply text-4xl text-white text-center mb-2 font-normal;
+  }
+  .section-title span {
+    @apply text-gold;
+  }
+  .divider {
+    @apply w-10 h-px bg-gold mx-auto mt-4 mb-10;
+  }
+  .skeleton {
+    background: linear-gradient(90deg, #130005 25%, #25000b 50%, #130005 75%);
+    background-size: 200% 100%;
+    animation: loading-skeleton 1.6s infinite ease-in-out;
+  }
+  .animate-fade-in {
+    animation: fadeIn 0.4s ease-out forwards;
+  }
+}
+
+@keyframes loading-skeleton {
+  0% { background-position: 200% 0; }
+  100% { background-position: -200% 0; }
+}
+
+@keyframes fadeIn {
+  from { opacity: 0; transform: translateY(4px); }
+  to { opacity: 1; transform: translateY(0); }
 }

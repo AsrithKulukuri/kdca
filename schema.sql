@@ -1,71 +1,108 @@
--- Supabase Schema for TCA Registration Platform
-
--- 1. Profiles Table
-CREATE TABLE profiles (
-    id UUID PRIMARY KEY REFERENCES auth.users(id) ON DELETE CASCADE,
-    full_name TEXT NOT NULL,
-    phone TEXT,
-    email TEXT,
-    dob DATE NOT NULL,
-    district TEXT NOT NULL,
-    age_group TEXT CHECK (age_group IN ('U14', 'U17', 'U19', 'Senior')),
-    role TEXT CHECK (role IN ('player', 'coach', 'support')),
-    status TEXT DEFAULT 'pending' CHECK (status IN ('pending', 'approved', 'rejected')),
-    aadhaar_last4 TEXT NOT NULL,
-    aadhaar_encrypted TEXT NOT NULL,
-    created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
+create table profiles (
+  id uuid references auth.users on delete cascade primary key,
+  full_name text not null,
+  phone text unique not null,
+  email text,
+  dob date not null,
+  age_group text not null,
+  role text not null,
+  experience text not null,
+  cricheros_link text,
+  aadhaar_last4 text not null,
+  aadhaar_encrypted text not null,
+  status text default 'pending',
+  rejection_reason text,
+  qr_code_url text,
+  notification_sent boolean default false,
+  reg_number text unique,
+  password text,
+  payment_status text default 'pending',
+  payment_ref text,
+  created_at timestamptz default now(),
+  updated_at timestamptz default now()
 );
 
--- Row Level Security for profiles
-ALTER TABLE profiles ENABLE ROW LEVEL SECURITY;
-CREATE POLICY "Users can read own profile" ON profiles FOR SELECT USING (auth.uid() = id);
-CREATE POLICY "Users can update own profile" ON profiles FOR UPDATE USING (auth.uid() = id);
-
--- 2. Documents Table
-CREATE TABLE documents (
-    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    profile_id UUID REFERENCES profiles(id) ON DELETE CASCADE,
-    doc_type TEXT CHECK (doc_type IN ('aadhaar', 'photo', 'age_proof', 'noc')),
-    storage_path TEXT NOT NULL,
-    uploaded_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
+create table documents (
+  id uuid default gen_random_uuid() primary key,
+  profile_id uuid references profiles on delete cascade,
+  doc_type text not null,
+  storage_path text not null,
+  uploaded_at timestamptz default now()
 );
 
--- Row Level Security for documents
-ALTER TABLE documents ENABLE ROW LEVEL SECURITY;
-CREATE POLICY "Users can read own documents" ON documents FOR SELECT USING (
-    profile_id IN (SELECT id FROM profiles WHERE id = auth.uid())
-);
-CREATE POLICY "Users can insert own documents" ON documents FOR INSERT WITH CHECK (
-    profile_id IN (SELECT id FROM profiles WHERE id = auth.uid())
-);
-
--- 3. Admins Table
-CREATE TABLE admins (
-    id UUID PRIMARY KEY REFERENCES auth.users(id) ON DELETE CASCADE,
-    email TEXT NOT NULL UNIQUE,
-    role TEXT CHECK (role IN ('admin', 'superadmin'))
-);
-
--- Row Level Security for admins
-ALTER TABLE admins ENABLE ROW LEVEL SECURITY;
-CREATE POLICY "Admins can read admins" ON admins FOR SELECT USING (
-    auth.uid() IN (SELECT id FROM admins)
+create table camp_registrations (
+  id uuid default gen_random_uuid() primary key,
+  full_name text not null,
+  phone text not null,
+  email text not null,
+  dob date not null,
+  profile_image_path text,
+  razorpay_order_id text,
+  razorpay_payment_id text,
+  payment_status text default 'pending',
+  status text default 'pending',
+  rejection_reason text,
+  qr_code_url text,
+  attendance_marked boolean default false,
+  notification_sent boolean default false,
+  created_at timestamptz default now(),
+  updated_at timestamptz default now()
 );
 
--- 4. Audit Logs Table
-CREATE TABLE audit_logs (
-    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    admin_id UUID REFERENCES admins(id) ON DELETE SET NULL,
-    profile_id UUID REFERENCES profiles(id) ON DELETE SET NULL,
-    action TEXT NOT NULL,
-    created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
+create table attendance_logs (
+  id uuid default gen_random_uuid() primary key,
+  camp_registration_id uuid references camp_registrations,
+  scanned_by uuid,
+  scanned_at timestamptz default now(),
+  location_note text
 );
 
--- Row Level Security for audit_logs
-ALTER TABLE audit_logs ENABLE ROW LEVEL SECURITY;
-CREATE POLICY "Admins can read audit logs" ON audit_logs FOR SELECT USING (
-    auth.uid() IN (SELECT id FROM admins)
+create table admins (
+  id uuid references auth.users on delete cascade primary key,
+  full_name text not null,
+  email text unique not null,
+  role text default 'admin',
+  last_login timestamptz,
+  created_at timestamptz default now()
 );
 
--- Storage bucket setup (requires superuser, typically run in dashboard)
--- insert into storage.buckets (id, name, public) values ('documents', 'documents', false);
+create table audit_logs (
+  id uuid default gen_random_uuid() primary key,
+  admin_id uuid,
+  target_id uuid,
+  target_type text,
+  action text not null,
+  notes text,
+  ip_address text,
+  created_at timestamptz default now()
+);
+
+create table notifications_log (
+  id uuid default gen_random_uuid() primary key,
+  recipient_id uuid,
+  recipient_type text,
+  channel text,
+  message_body text,
+  status text default 'sent',
+  sent_at timestamptz default now()
+);
+
+-- RLS
+alter table profiles enable row level security;
+alter table documents enable row level security;
+alter table camp_registrations enable row level security;
+
+create policy "users read own profile"
+  on profiles for select using (auth.uid() = id);
+create policy "users insert own profile"
+  on profiles for insert with check (auth.uid() = id);
+create policy "users update own profile"
+  on profiles for update using (auth.uid() = id);
+create policy "users read own documents"
+  on documents for select using (
+    auth.uid() = (select id from profiles where id = profile_id)
+  );
+create policy "users insert own documents"
+  on documents for insert with check (
+    auth.uid() = (select id from profiles where id = profile_id)
+  );
