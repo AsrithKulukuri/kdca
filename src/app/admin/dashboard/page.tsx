@@ -83,20 +83,17 @@ export default function AdminDashboard() {
             </div>
             <span className="text-xs uppercase tracking-[2px] font-bold text-gold">KDCA Admin</span>
           </div>
-          <nav className="hidden lg:flex items-center gap-6 text-[11px] tracking-[1.5px] uppercase text-text-muted">
+          <nav className="hidden xl:flex items-center gap-6 text-[11px] tracking-[1.5px] uppercase text-text-muted">
             <Link href="/admin/dashboard" className="text-gold font-bold">Overview</Link>
-            <Link href="/admin/players" className="hover:text-white transition-colors">Players Directory</Link>
-            <Link href="/admin/camp" className="hover:text-white transition-colors">Camp Bookings</Link>
-            <Link href="/admin/bookings" className="hover:text-white transition-colors">Ground Bookings</Link>
+            <Link href="/admin/players" className="hover:text-white transition-colors">Players</Link>
+            <Link href="/admin/bookings" className="hover:text-white transition-colors">Bookings</Link>
             <Link href="/admin/news" className="hover:text-white transition-colors">News Updates</Link>
-            <Link href="/admin/scanner" className="hover:text-white transition-colors">Entrance Scanner</Link>
-            <Link href="/admin/attendance" className="hover:text-white transition-colors">Attendance Logs</Link>
-            <Link href="/admin/broadcast" className="hover:text-white transition-colors">Broadcasts</Link>
-            <Link href="/admin/analytics" className="hover:text-white transition-colors">Reports</Link>
+            <Link href="/admin/scanner" className="hover:text-white transition-colors">Scanner</Link>
+            <Link href="/admin/attendance" className="hover:text-white transition-colors">Attendance</Link>
             {session.role === "superadmin" && (
               <>
-                <Link href="/admin/audit" className="hover:text-white transition-colors text-red-400">Audit Logs</Link>
-                <Link href="/admin/settings" className="hover:text-white transition-colors"><Settings size={12} className="inline mr-1" /> Settings</Link>
+                <Link href="/admin/audit" className="hover:text-white transition-colors text-red-400">Audit</Link>
+                <Link href="/admin/settings" className="hover:text-white transition-colors">Settings</Link>
               </>
             )}
           </nav>
@@ -122,15 +119,20 @@ export default function AdminDashboard() {
               System <span className="text-gold">Overview</span>
             </h1>
           </div>
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
+            <Link href="/admin/news">
+              <button className="bg-gold/10 text-gold border border-gold/30 px-4 py-2.5 rounded-sm text-xs font-bold font-sans tracking-[1.5px] uppercase cursor-pointer hover:bg-gold/20 transition-colors">
+                Manage News
+              </button>
+            </Link>
             <Link href="/admin/scanner">
               <button className="bg-gold text-maroon-dark px-4 py-2.5 rounded-sm text-xs font-bold font-sans tracking-[1.5px] uppercase cursor-pointer hover:bg-gold-light transition-colors border-none">
                 Launch Scanner Pass
               </button>
             </Link>
             <Link href="/admin/players">
-              <button className="btn-outline px-4 py-2 text-xs">
-                Manage Athletes Directory
+              <button className="btn-outline px-4 py-2.5 text-xs">
+                Athletes Directory
               </button>
             </Link>
           </div>
