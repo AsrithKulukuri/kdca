@@ -34,9 +34,11 @@ export default function Footer() {
       <div className="border-t border-white/5 pt-6 flex flex-col md:flex-row justify-between items-center gap-4 text-center md:text-left">
         <div className="text-xs text-text-muted font-sans">© 2026 Khammam District Cricket Association (KDCA). Affiliated by Hyderabad Cricket Association (HCA). All rights reserved.</div>
         <div className="text-xs text-text-muted font-sans flex items-center justify-center md:justify-end gap-2.5">
-          <span>Privacy Policy</span>
+          <Link href="/privacy" className="hover:text-gold transition-colors">Privacy Policy</Link>
           <span>·</span>
-          <span>Terms of Use</span>
+          <Link href="/terms" className="hover:text-gold transition-colors">Terms of Use</Link>
+          <span>·</span>
+          <Link href="/refund" className="hover:text-gold transition-colors">Refund Policy</Link>
           <span>·</span>
           <Link href="/admin" className="hover:text-gold transition-colors font-bold uppercase tracking-[0.5px]">Admin Portal</Link>
         </div>
