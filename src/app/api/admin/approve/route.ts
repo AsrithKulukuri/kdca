@@ -1,8 +1,8 @@
 import { NextResponse } from 'next/server'
-import { createClient } from '@/lib/supabase/server'
+import { requireAdminSession } from '@/lib/adminAuth'
 import { supabaseAdmin } from '@/lib/supabase/admin'
 import { sendWhatsApp } from '@/app/api/notify/whatsapp/route'
-import { sendEmail } from '@/app/api/notify/email/route'
+import { sendNotificationEmail as sendEmail } from '@/lib/mailer'
 import { loadMockPlayers, saveMockPlayers } from '@/lib/dbServer'
 import {
   approvalTemplate,
@@ -25,7 +25,11 @@ function getAgeGroup(dobString: string): string {
 
 export async function POST(req: Request) {
   try {
-    const isSupabaseConfigured = process.env.NEXT_PUBLIC_SUPABASE_URL && !process.env.NEXT_PUBLIC_SUPABASE_URL.includes("placeholder");
+    const admin = await requireAdminSession()
+    if (!admin) {
+      return NextResponse.json({ error: 'Unauthorized admin access.' }, { status: 401 })
+    }
+
     const { id, type, action, reason } = await req.json()
 
     if (!id || !type || !action) {
@@ -37,7 +41,7 @@ export async function POST(req: Request) {
     // ==============================================================================
     // LOCAL DEV MOCK MODE FALLBACK
     // ==============================================================================
-    if (!isSupabaseConfigured) {
+    if (admin.isMock) {
       if (type === 'player') {
         const players = loadMockPlayers()
         const idx = players.findIndex(p => p.id === id)
@@ -58,24 +62,6 @@ export async function POST(req: Request) {
     // ==============================================================================
     // REAL SUPABASE PRODUCTION MODE
     // ==============================================================================
-    const supabase = await createClient()
-    const { data: { user }, error: authError } = await supabase.auth.getUser()
-
-    if (authError || !user) {
-      return NextResponse.json({ error: 'Unauthorized admin access.' }, { status: 401 })
-    }
-
-    // Verify requesting user is admin
-    const { data: admin, error: adminError } = await supabase
-      .from('admins')
-      .select('id, email, full_name')
-      .eq('id', user.id)
-      .single()
-
-    if (adminError || !admin) {
-      return NextResponse.json({ error: 'Access Denied: Admin role required.' }, { status: 403 })
-    }
-
     const ip = req.headers.get('x-forwarded-for') || req.headers.get('x-real-ip') || '127.0.0.1'
 
     if (type === 'player') {
@@ -286,8 +272,9 @@ export async function POST(req: Request) {
     }
 
     return NextResponse.json({ success: true })
-  } catch (error: any) {
+  } catch (error: unknown) {
     console.error('Error in administrative approval route:', error)
-    return NextResponse.json({ error: error.message || 'Internal Server Error' }, { status: 500 })
+    const msg = error instanceof Error ? error.message : 'Internal Server Error'
+    return NextResponse.json({ error: msg }, { status: 500 })
   }
 }

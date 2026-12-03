@@ -5,8 +5,7 @@ import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { Lock, Mail, ShieldCheck, ArrowLeft } from "lucide-react";
 import toast from "react-hot-toast";
-import { supabase } from "@/lib/supabase/client";
-import { loginAdmin } from "@/lib/db";
+import { getCurrentAdminSession, loginAdmin } from "@/lib/db";
 
 export default function AdminLogin() {
   const router = useRouter();
@@ -17,20 +16,12 @@ export default function AdminLogin() {
   // Redirect if already logged in and registered as admin
   useEffect(() => {
     const checkSession = async () => {
-      const { data: { user } } = await supabase.auth.getUser();
-      if (user) {
-        const { data: admin } = await supabase
-          .from('admins')
-          .select('role')
-          .eq('id', user.id)
-          .single();
-
-        if (admin) {
-          router.push("/admin/dashboard");
-        }
+      const active = await getCurrentAdminSession();
+      if (active) {
+        router.push("/admin/dashboard");
       }
     };
-    checkSession();
+    void checkSession();
   }, [router]);
 
   const handleLogin = async (e: React.FormEvent) => {
@@ -57,9 +48,10 @@ export default function AdminLogin() {
       setTimeout(() => {
         router.push("/admin/dashboard");
       }, 500);
-    } catch (err: any) {
+    } catch (err: unknown) {
       toast.dismiss("auth");
-      toast.error(err.message || "Authentication failed. Verify credentials.");
+      const message = err instanceof Error ? err.message : "Authentication failed. Verify credentials.";
+      toast.error(message || "Authentication failed. Verify credentials.");
       setIsSubmitting(false);
     }
   };

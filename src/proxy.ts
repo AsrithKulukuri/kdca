@@ -47,27 +47,60 @@ export async function proxy(request: NextRequest) {
       }
     )
 
+    // In local dev, skip waiting on unreachable Supabase if already known unreachable
+    const readMockAdmin = () => {
+      const mockRaw = request.cookies.get('kdca_mock_admin_session')?.value
+      if (!mockRaw) return false
+      try {
+        const parsed = JSON.parse(decodeURIComponent(mockRaw))
+        return Boolean(parsed?.email && (parsed?.role === 'admin' || parsed?.role === 'superadmin'))
+      } catch {
+        return false
+      }
+    }
+
+    const skipUntil = (globalThis as { __kdcaSupabaseSkipUntil?: number }).__kdcaSupabaseSkipUntil || 0
+    if (process.env.NODE_ENV !== 'production' && Date.now() < skipUntil) {
+      if (readMockAdmin()) return response
+      return NextResponse.redirect(new URL('/admin', request.url))
+    }
+
     // Verify session
-    const { data: { user }, error } = await supabase.auth.getUser()
+    try {
+      const { data: { user }, error } = await supabase.auth.getUser()
 
-    if (error || !user) {
+      if (error && process.env.NODE_ENV !== 'production' && error.message?.toLowerCase().includes('fetch failed')) {
+        (globalThis as { __kdcaSupabaseSkipUntil?: number }).__kdcaSupabaseSkipUntil = Date.now() + 5 * 60_000
+        if (readMockAdmin()) return response
+      }
+
+      if (error || !user) {
+        const loginUrl = new URL('/admin', request.url)
+        return NextResponse.redirect(loginUrl)
+      }
+
+      // Verify admin role in admins table
+      const { data: admin, error: adminError } = await supabase
+        .from('admins')
+        .select('role')
+        .eq('id', user.id)
+        .single()
+
+      if (adminError || !admin || (admin.role !== 'admin' && admin.role !== 'superadmin')) {
+        const loginUrl = new URL('/admin', request.url)
+        return NextResponse.redirect(loginUrl)
+      }
+
+      return response
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : String(err)
+      if (process.env.NODE_ENV !== 'production' && msg.toLowerCase().includes('fetch failed')) {
+        (globalThis as { __kdcaSupabaseSkipUntil?: number }).__kdcaSupabaseSkipUntil = Date.now() + 5 * 60_000
+        if (readMockAdmin()) return response
+      }
       const loginUrl = new URL('/admin', request.url)
       return NextResponse.redirect(loginUrl)
     }
-
-    // Verify admin role in admins table
-    const { data: admin, error: adminError } = await supabase
-      .from('admins')
-      .select('role')
-      .eq('id', user.id)
-      .single()
-
-    if (adminError || !admin || (admin.role !== 'admin' && admin.role !== 'superadmin')) {
-      const loginUrl = new URL('/admin', request.url)
-      return NextResponse.redirect(loginUrl)
-    }
-
-    return response
   }
 
   return NextResponse.next()

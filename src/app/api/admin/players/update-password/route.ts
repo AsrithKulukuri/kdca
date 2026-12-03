@@ -1,11 +1,15 @@
 import { NextResponse } from 'next/server'
-import { createClient } from '@/lib/supabase/server'
+import { requireAdminSession } from '@/lib/adminAuth'
 import { supabaseAdmin } from '@/lib/supabase/admin'
 import { loadMockPlayers, saveMockPlayers } from '@/lib/dbServer'
 
 export async function POST(req: Request) {
   try {
-    const isSupabaseConfigured = process.env.NEXT_PUBLIC_SUPABASE_URL && !process.env.NEXT_PUBLIC_SUPABASE_URL.includes("placeholder");
+    const admin = await requireAdminSession()
+    if (!admin) {
+      return NextResponse.json({ error: 'Unauthorized admin access.' }, { status: 401 })
+    }
+
     const { playerId, newPassword } = await req.json()
 
     if (!playerId || !newPassword || newPassword.length < 6) {
@@ -15,7 +19,7 @@ export async function POST(req: Request) {
     // ==============================================================================
     // LOCAL DEV MOCK MODE FALLBACK
     // ==============================================================================
-    if (!isSupabaseConfigured) {
+    if (admin.isMock) {
       const players = loadMockPlayers()
       const idx = players.findIndex(p => p.id === playerId)
 
@@ -32,24 +36,6 @@ export async function POST(req: Request) {
     // ==============================================================================
     // REAL SUPABASE PRODUCTION MODE
     // ==============================================================================
-    const supabase = await createClient()
-    const { data: { user }, error: authError } = await supabase.auth.getUser()
-
-    if (authError || !user) {
-      return NextResponse.json({ error: 'Unauthorized admin access.' }, { status: 401 })
-    }
-
-    // Verify requesting user is admin
-    const { data: admin, error: adminError } = await supabase
-      .from('admins')
-      .select('id, email, full_name')
-      .eq('id', user.id)
-      .single()
-
-    if (adminError || !admin) {
-      return NextResponse.json({ error: 'Access Denied: Admin role required.' }, { status: 403 })
-    }
-
     // 1. Fetch player details to get their name/regNumber
     const { data: player, error: playerError } = await supabaseAdmin
       .from('profiles')
@@ -96,8 +82,9 @@ export async function POST(req: Request) {
     })
 
     return NextResponse.json({ success: true })
-  } catch (error: any) {
+  } catch (error: unknown) {
     console.error('Error in administration password update route:', error)
-    return NextResponse.json({ error: error.message || 'Internal Server Error' }, { status: 500 })
+    const msg = error instanceof Error ? error.message : 'Internal Server Error'
+    return NextResponse.json({ error: msg }, { status: 500 })
   }
 }

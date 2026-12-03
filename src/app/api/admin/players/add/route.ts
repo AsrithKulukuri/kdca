@@ -1,12 +1,15 @@
 import { NextResponse } from 'next/server'
-import { createClient } from '@/lib/supabase/server'
+import { requireAdminSession } from '@/lib/adminAuth'
 import { supabaseAdmin } from '@/lib/supabase/admin'
 import { encrypt } from '@/lib/encryption'
 import { loadMockPlayers, saveMockPlayers } from '@/lib/dbServer'
 
 export async function POST(req: Request) {
   try {
-    const isSupabaseConfigured = process.env.NEXT_PUBLIC_SUPABASE_URL && !process.env.NEXT_PUBLIC_SUPABASE_URL.includes("placeholder");
+    const admin = await requireAdminSession()
+    if (!admin) {
+      return NextResponse.json({ error: 'Unauthorized admin access.' }, { status: 401 })
+    }
 
     const {
       fullName,
@@ -41,7 +44,7 @@ export async function POST(req: Request) {
     // ==============================================================================
     // LOCAL DEV MOCK MODE FALLBACK
     // ==============================================================================
-    if (!isSupabaseConfigured) {
+    if (admin.isMock) {
       const mockId = `mock-user-${Date.now()}`
       const newMockPlayer = {
         id: mockId,
@@ -75,24 +78,6 @@ export async function POST(req: Request) {
     // ==============================================================================
     // REAL SUPABASE PRODUCTION MODE
     // ==============================================================================
-    const supabase = await createClient()
-    const { data: { user }, error: authError } = await supabase.auth.getUser()
-
-    if (authError || !user) {
-      return NextResponse.json({ error: 'Unauthorized admin access.' }, { status: 401 })
-    }
-
-    // Verify requesting user is admin
-    const { data: admin, error: adminError } = await supabase
-      .from('admins')
-      .select('id, email, full_name')
-      .eq('id', user.id)
-      .single()
-
-    if (adminError || !admin) {
-      return NextResponse.json({ error: 'Access Denied: Admin role required.' }, { status: 403 })
-    }
-
     const aadhaarEncrypted = encrypt(cleanAadhaar)
 
     // Create the Auth User using service role
@@ -192,8 +177,9 @@ export async function POST(req: Request) {
     })
 
     return NextResponse.json({ success: true, regNumber, email: authEmail, id: authUser.user.id })
-  } catch (error: any) {
+  } catch (error: unknown) {
     console.error('Error in administrative student creation route:', error)
-    return NextResponse.json({ error: error.message || 'Internal Server Error' }, { status: 500 })
+    const msg = error instanceof Error ? error.message : 'Internal Server Error'
+    return NextResponse.json({ error: msg }, { status: 500 })
   }
 }

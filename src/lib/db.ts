@@ -111,20 +111,24 @@ export async function saveSystemSettings(settings: SystemSettings): Promise<void
 // 2. ADMIN AUTHENTICATION
 // ==============================================================================
 export async function getAdmins(): Promise<any[]> {
-  const { data, error } = await supabase
-    .from("admins")
-    .select("*")
-    .order("created_at", { ascending: true });
+  try {
+    const { data, error } = await supabase
+      .from("admins")
+      .select("*")
+      .order("created_at", { ascending: true });
 
-  if (error) throw error;
-  return (data || []).map((admin: any) => ({
-    id: admin.id,
-    fullName: admin.full_name,
-    email: admin.email,
-    role: admin.role,
-    lastLogin: admin.last_login,
-    createdAt: admin.created_at,
-  }));
+    if (error) throw error;
+    return (data || []).map((admin: any) => ({
+      id: admin.id,
+      fullName: admin.full_name,
+      email: admin.email,
+      role: admin.role,
+      lastLogin: admin.last_login,
+      createdAt: admin.created_at,
+    }));
+  } catch {
+    return [];
+  }
 }
 
 export async function saveAdminAccount(admin: any): Promise<void> {
@@ -191,93 +195,50 @@ function eraseCookie(name: string) {
 }
 
 export async function getCurrentAdminSession(): Promise<AdminSession | null> {
-  const isSupabaseConfigured = process.env.NEXT_PUBLIC_SUPABASE_URL && !process.env.NEXT_PUBLIC_SUPABASE_URL.includes("placeholder");
+  const isDev = process.env.NODE_ENV !== "production";
 
-  // Check mock session first (only if Supabase is not configured)
-  if (!isSupabaseConfigured) {
+  const readMockSession = (): AdminSession | null => {
     const mockSessionStr = getCookie("kdca_mock_admin_session");
-    if (mockSessionStr) {
-      try {
-        return JSON.parse(decodeURIComponent(mockSessionStr));
-      } catch (e) { }
-    }
+    if (!mockSessionStr) return null;
+    try {
+      const parsed = JSON.parse(decodeURIComponent(mockSessionStr));
+      if (parsed?.email && (parsed?.role === "admin" || parsed?.role === "superadmin")) {
+        return parsed;
+      }
+    } catch { }
+    return null;
+  };
+
+  if (isDev) {
+    const localSession = readMockSession();
+    if (localSession) return localSession;
   }
 
   try {
-    const { data: { user } } = await supabase.auth.getUser();
-    if (!user) return null;
-
-    const { data: admin, error } = await supabase
-      .from("admins")
-      .select("role, full_name")
-      .eq("id", user.id)
-      .single();
-
-    if (error || !admin) return null;
-
-    return {
-      email: user.email!,
-      role: admin.role as any,
-      fullName: admin.full_name,
-    };
-  } catch (err) {
-    return null;
+    const res = await fetch("/api/admin/login", { cache: "no-store" });
+    if (!res.ok) return null;
+    const data = await res.json();
+    return data.session || null;
+  } catch {
+    return isDev ? readMockSession() : null;
   }
 }
 
 export async function loginAdmin(email: string, password: string): Promise<AdminSession | null> {
-  const isSupabaseConfigured = process.env.NEXT_PUBLIC_SUPABASE_URL && !process.env.NEXT_PUBLIC_SUPABASE_URL.includes("placeholder");
-
-  // Check if we should use local dev mock sign in (only if Supabase is not configured)
-  if (!isSupabaseConfigured) {
-    if (email === "admin@kdca.org.in" && password === "admin123") {
-      const mockSession: AdminSession = {
-        email: "admin@kdca.org.in",
-        role: "superadmin",
-        fullName: "KDCA Local Administrator"
-      };
-      setCookie("kdca_mock_admin_session", encodeURIComponent(JSON.stringify(mockSession)), 1);
-      return mockSession;
-    }
-  }
-
   try {
-    const { data, error } = await supabase.auth.signInWithPassword({
-      email,
-      password,
+    const res = await fetch("/api/admin/login", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ email, password }),
     });
-
-    if (error || !data.user) {
-      return null;
+    if (!res.ok) return null;
+    const data = await res.json();
+    if (data.session) {
+      setCookie("kdca_mock_admin_session", encodeURIComponent(JSON.stringify(data.session)), 1);
+      return data.session;
     }
-
-    const { data: admin, error: adminError } = await supabase
-      .from("admins")
-      .select("role, full_name")
-      .eq("id", data.user.id)
-      .single();
-
-    if (adminError || !admin) {
-      await supabase.auth.signOut();
-      return null;
-    }
-
-    // Update last login
-    const client = supabaseAdmin || supabase;
-    await client
-      .from("admins")
-      .update({ last_login: new Date().toISOString() })
-      .eq("id", data.user.id);
-
-    const session: AdminSession = {
-      email: data.user.email!,
-      role: admin.role as any,
-      fullName: admin.full_name,
-    };
-    setCookie("kdca_mock_admin_session", encodeURIComponent(JSON.stringify(session)), 1);
-    return session;
-  } catch (err) {
-    // If Supabase fails to fetch (e.g. placeholder url in local dev), but they used different credentials
+    return null;
+  } catch {
     return null;
   }
 }
@@ -285,8 +246,8 @@ export async function loginAdmin(email: string, password: string): Promise<Admin
 export async function logoutAdmin(): Promise<void> {
   eraseCookie("kdca_mock_admin_session");
   try {
-    await supabase.auth.signOut();
-  } catch (e) { }
+    await fetch("/api/admin/login", { method: "DELETE" });
+  } catch { }
 }
 
 // ==============================================================================
@@ -599,7 +560,7 @@ export async function getAttendanceLogs(): Promise<any[]> {
       };
     });
   } catch (err) {
-    console.error("getAttendanceLogs error:", err);
+    console.warn("getAttendanceLogs unavailable:", err);
     return [];
   }
 }
