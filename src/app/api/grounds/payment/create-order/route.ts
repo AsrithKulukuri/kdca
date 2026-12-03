@@ -1,7 +1,11 @@
+import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
 import Razorpay from "razorpay";
-import { getMinBookingPayment } from "@/lib/groundConfig";
+import { PendingGroundCheckout, getMinBookingPayment } from "@/lib/groundConfig";
 import { getCheckoutSession } from "@/lib/groundServer";
+import { verifyServerToken } from "@/lib/serverToken";
+
+const GROUND_CHECKOUT_COOKIE = "kdca_ground_checkout";
 
 // POST /api/grounds/payment/create-order — create Razorpay order for >= ₹1,500 and <= totalPrice
 export async function POST(req: Request) {
@@ -12,7 +16,12 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: "checkoutId is required." }, { status: 400 });
     }
 
-    const sessionInfo = await getCheckoutSession(String(checkoutId));
+    const cookieStore = await cookies();
+    const fallbackCheckout = verifyServerToken<PendingGroundCheckout>(
+      cookieStore.get(GROUND_CHECKOUT_COOKIE)?.value
+    );
+
+    const sessionInfo = await getCheckoutSession(String(checkoutId), fallbackCheckout);
     if (!sessionInfo) {
       return NextResponse.json(
         { error: "Checkout session not found or expired. Please book again." },

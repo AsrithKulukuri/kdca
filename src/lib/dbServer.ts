@@ -1,7 +1,18 @@
 import fs from 'fs'
+import os from 'os'
 import path from 'path'
 
-const MOCK_DB_PATH = path.join(process.cwd(), 'src/lib/mock_db.json')
+const REPO_MOCK_DB_PATH = path.join(process.cwd(), 'src/lib/mock_db.json')
+const TMP_MOCK_DB_PATH = path.join(os.tmpdir(), 'kdca_mock_db.json')
+
+declare global {
+  var __kdcaMockPlayersCache: any[] | undefined
+}
+
+function isReadOnlyFsError(err: unknown): boolean {
+  const code = (err as { code?: string })?.code
+  return code === 'EROFS' || code === 'EACCES' || code === 'EPERM'
+}
 
 // Initial seed data if file doesn't exist
 const DEFAULT_SEED_PLAYERS = [
@@ -52,28 +63,46 @@ const DEFAULT_SEED_PLAYERS = [
 ]
 
 export function loadMockPlayers(): any[] {
-  try {
-    if (fs.existsSync(MOCK_DB_PATH)) {
-      const fileData = fs.readFileSync(MOCK_DB_PATH, 'utf-8')
-      return JSON.parse(fileData)
-    }
-  } catch (e) {
-    console.error("Error reading mock database:", e)
+  if (globalThis.__kdcaMockPlayersCache) {
+    return globalThis.__kdcaMockPlayersCache
   }
 
-  // Seed file with defaults if not exists
-  saveMockPlayers(DEFAULT_SEED_PLAYERS)
-  return DEFAULT_SEED_PLAYERS
+  for (const candidate of [TMP_MOCK_DB_PATH, REPO_MOCK_DB_PATH]) {
+    try {
+      if (fs.existsSync(candidate)) {
+        const parsed = JSON.parse(fs.readFileSync(candidate, 'utf-8'))
+        if (Array.isArray(parsed)) {
+          globalThis.__kdcaMockPlayersCache = parsed
+          return parsed
+        }
+      }
+    } catch (e) {
+      console.error("Error reading mock database:", e)
+    }
+  }
+
+  const seeded = [...DEFAULT_SEED_PLAYERS]
+  globalThis.__kdcaMockPlayersCache = seeded
+  return seeded
 }
 
 export function saveMockPlayers(players: any[]) {
-  try {
-    const dir = path.dirname(MOCK_DB_PATH)
-    if (!fs.existsSync(dir)) {
-      fs.mkdirSync(dir, { recursive: true })
+  globalThis.__kdcaMockPlayersCache = players
+  const preferredPath = process.env.VERCEL ? TMP_MOCK_DB_PATH : REPO_MOCK_DB_PATH
+
+  for (const targetPath of [preferredPath, TMP_MOCK_DB_PATH]) {
+    try {
+      const dir = path.dirname(targetPath)
+      if (!fs.existsSync(dir)) {
+        fs.mkdirSync(dir, { recursive: true })
+      }
+      fs.writeFileSync(targetPath, JSON.stringify(players, null, 2), 'utf-8')
+      return
+    } catch (e) {
+      if (!isReadOnlyFsError(e) || targetPath === TMP_MOCK_DB_PATH) {
+        console.error("Error writing mock database:", e)
+        return
+      }
     }
-    fs.writeFileSync(MOCK_DB_PATH, JSON.stringify(players, null, 2), 'utf-8')
-  } catch (e) {
-    console.error("Error writing mock database:", e)
   }
 }

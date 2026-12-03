@@ -1,4 +1,5 @@
 import fs from "fs";
+import os from "os";
 import path from "path";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 import { sendTransactionalEmail } from "@/lib/mailer";
@@ -85,10 +86,31 @@ interface LocalGroundDb {
   adminOtps: AdminBookingOtp[];
 }
 
-const MOCK_GROUNDS_DB_PATH = path.join(process.cwd(), "src/lib/mock_grounds_db.json");
+const REPO_GROUNDS_DB_PATH = path.join(process.cwd(), "src/lib/mock_grounds_db.json");
+const TMP_GROUNDS_DB_PATH = path.join(os.tmpdir(), "kdca_mock_grounds_db.json");
 
 declare global {
   var __kdcaSupabaseSkipUntil: number | undefined;
+  var __kdcaLocalGroundDbCache: LocalGroundDb | undefined;
+}
+
+function isReadOnlyFsError(err: unknown): boolean {
+  const code = (err as { code?: string })?.code;
+  return code === "EROFS" || code === "EACCES" || code === "EPERM";
+}
+
+function isColumnMissingError(err: unknown): boolean {
+  if (!err || typeof err !== "object") return false;
+  const e = err as { code?: string; message?: string };
+  const text = `${e.code || ""} ${e.message || ""}`.toLowerCase();
+  return text.includes("pgrst204") || text.includes("42703") || text.includes("column");
+}
+
+function isIntegerSyntaxError(err: unknown): boolean {
+  if (!err || typeof err !== "object") return false;
+  const e = err as { code?: string; message?: string };
+  const text = `${e.code || ""} ${e.message || ""}`.toLowerCase();
+  return e.code === "22P02" && text.includes("integer");
 }
 
 function isSupabaseConfigured(): boolean {
@@ -131,37 +153,52 @@ function normalizeGround(row?: Record<string, unknown> | null): GroundInfo {
   };
 }
 
+function parseLocalDbObject(parsed: Record<string, unknown>): LocalGroundDb {
+  const rawGround = (parsed?.ground || {}) as Record<string, unknown>;
+  return {
+    ground: {
+      ...DEFAULT_GROUND,
+      hourlyRate:
+        typeof rawGround.hourlyRate === "number"
+          ? rawGround.hourlyRate
+          : DEFAULT_GROUND.hourlyRate,
+      weekdayRate:
+        typeof rawGround.weekdayRate === "number"
+          ? rawGround.weekdayRate
+          : DEFAULT_GROUND.weekdayRate,
+      weekendRate:
+        typeof rawGround.weekendRate === "number"
+          ? rawGround.weekendRate
+          : DEFAULT_GROUND.weekendRate,
+      isActive:
+        typeof rawGround.isActive === "boolean"
+          ? rawGround.isActive
+          : DEFAULT_GROUND.isActive,
+    },
+    bookings: Array.isArray(parsed?.bookings) ? (parsed.bookings as StoredBooking[]) : [],
+    checkoutSessions: Array.isArray(parsed?.checkoutSessions)
+      ? (parsed.checkoutSessions as PendingGroundCheckout[])
+      : [],
+    adminOtps: Array.isArray(parsed?.adminOtps) ? (parsed.adminOtps as AdminBookingOtp[]) : [],
+  };
+}
+
 function loadLocalDb(): LocalGroundDb {
-  try {
-    if (fs.existsSync(MOCK_GROUNDS_DB_PATH)) {
-      const parsed = JSON.parse(fs.readFileSync(MOCK_GROUNDS_DB_PATH, "utf-8"));
-      return {
-        ground: {
-          ...DEFAULT_GROUND,
-          hourlyRate:
-            typeof parsed?.ground?.hourlyRate === "number"
-              ? parsed.ground.hourlyRate
-              : DEFAULT_GROUND.hourlyRate,
-          weekdayRate:
-            typeof parsed?.ground?.weekdayRate === "number"
-              ? parsed.ground.weekdayRate
-              : DEFAULT_GROUND.weekdayRate,
-          weekendRate:
-            typeof parsed?.ground?.weekendRate === "number"
-              ? parsed.ground.weekendRate
-              : DEFAULT_GROUND.weekendRate,
-          isActive:
-            typeof parsed?.ground?.isActive === "boolean"
-              ? parsed.ground.isActive
-              : DEFAULT_GROUND.isActive,
-        },
-        bookings: Array.isArray(parsed?.bookings) ? parsed.bookings : [],
-        checkoutSessions: Array.isArray(parsed?.checkoutSessions) ? parsed.checkoutSessions : [],
-        adminOtps: Array.isArray(parsed?.adminOtps) ? parsed.adminOtps : [],
-      };
+  if (globalThis.__kdcaLocalGroundDbCache) {
+    return globalThis.__kdcaLocalGroundDbCache;
+  }
+
+  for (const candidate of [TMP_GROUNDS_DB_PATH, REPO_GROUNDS_DB_PATH]) {
+    try {
+      if (fs.existsSync(candidate)) {
+        const parsed = JSON.parse(fs.readFileSync(candidate, "utf-8"));
+        const db = parseLocalDbObject(parsed);
+        globalThis.__kdcaLocalGroundDbCache = db;
+        return db;
+      }
+    } catch (err) {
+      console.error("Failed reading local ground store:", err);
     }
-  } catch (err) {
-    console.error("Failed reading local ground store:", err);
   }
 
   const initial: LocalGroundDb = {
@@ -170,16 +207,29 @@ function loadLocalDb(): LocalGroundDb {
     checkoutSessions: [],
     adminOtps: [],
   };
-  saveLocalDb(initial);
+  globalThis.__kdcaLocalGroundDbCache = initial;
   return initial;
 }
 
 function saveLocalDb(db: LocalGroundDb): void {
-  const dir = path.dirname(MOCK_GROUNDS_DB_PATH);
-  if (!fs.existsSync(dir)) {
-    fs.mkdirSync(dir, { recursive: true });
+  globalThis.__kdcaLocalGroundDbCache = db;
+  const preferredPath = process.env.VERCEL ? TMP_GROUNDS_DB_PATH : REPO_GROUNDS_DB_PATH;
+
+  for (const targetPath of [preferredPath, TMP_GROUNDS_DB_PATH]) {
+    try {
+      const dir = path.dirname(targetPath);
+      if (!fs.existsSync(dir)) {
+        fs.mkdirSync(dir, { recursive: true });
+      }
+      fs.writeFileSync(targetPath, JSON.stringify(db, null, 2), "utf-8");
+      return;
+    } catch (err) {
+      if (!isReadOnlyFsError(err) || targetPath === TMP_GROUNDS_DB_PATH) {
+        console.error("Failed writing local ground store:", err);
+        return;
+      }
+    }
   }
-  fs.writeFileSync(MOCK_GROUNDS_DB_PATH, JSON.stringify(db, null, 2), "utf-8");
 }
 
 function mapSupabaseBooking(b: Record<string, unknown>, groundName: string): StoredBooking {
@@ -189,6 +239,19 @@ function mapSupabaseBooking(b: Record<string, unknown>, groundName: string): Sto
     (s) => s.startHour === startHour && (s.endHour === endHour || (s.id === "afternoon" && endHour === 18))
   );
   const rawGround = b.grounds as { name?: string } | null | undefined;
+  const totalPrice = Number(b.total_price || 0);
+  const paymentStatus = String(b.payment_status || "pending");
+  const paidAmount =
+    typeof b.paid_amount === "number"
+      ? b.paid_amount
+      : paymentStatus === "paid"
+        ? totalPrice
+        : 0;
+  const balanceDue =
+    typeof b.balance_due === "number"
+      ? b.balance_due
+      : Math.max(0, totalPrice - paidAmount);
+
   return {
     id: String(b.id),
     groundId: String(b.ground_id),
@@ -203,9 +266,15 @@ function mapSupabaseBooking(b: Record<string, unknown>, groundName: string): Sto
     startHour,
     endHour,
     totalHours: matchedSlot ? matchedSlot.durationHours : Number(b.total_hours || endHour - startHour),
-    totalPrice: Number(b.total_price || 0),
+    totalPrice,
+    paidAmount,
+    balanceDue,
+    paymentMethod:
+      typeof b.payment_method === "string"
+        ? (b.payment_method as StoredBooking["paymentMethod"])
+        : undefined,
     status: String(b.status || "confirmed"),
-    paymentStatus: String(b.payment_status || "pending"),
+    paymentStatus,
     notes: String(b.notes || ""),
     createdAt: String(b.created_at || new Date().toISOString()),
   };
@@ -225,6 +294,24 @@ export async function getGround(): Promise<GroundInfo> {
           data.find((g) => g.is_active) ||
           data[0];
         return normalizeGround(preferred);
+      }
+
+      // Seed default ground row in Supabase if table exists and is empty
+      const { data: seeded, error: seedErr } = await supabaseAdmin
+        .from("grounds")
+        .insert({
+          name: DEFAULT_GROUND.name,
+          slug: DEFAULT_GROUND.slug,
+          description: DEFAULT_GROUND.description,
+          hourly_rate: DEFAULT_GROUND.weekdayRate,
+          is_active: DEFAULT_GROUND.isActive,
+          open_time: DEFAULT_GROUND.openTime,
+          close_time: DEFAULT_GROUND.closeTime,
+        })
+        .select("*")
+        .single();
+      if (!seedErr && seeded) {
+        return normalizeGround(seeded);
       }
       return { ...DEFAULT_GROUND };
     } catch (err) {
@@ -277,6 +364,13 @@ export async function updateGround(
   return db.ground;
 }
 
+async function resolveEffectiveGroundId(requestedId?: string | null): Promise<string> {
+  if (!requestedId || requestedId === DEFAULT_GROUND.id) {
+    return (await getGround()).id;
+  }
+  return requestedId;
+}
+
 async function getActiveBookingsForDates(
   groundId: string,
   dates: string[]
@@ -285,10 +379,11 @@ async function getActiveBookingsForDates(
 
   if (isSupabaseConfigured()) {
     try {
+      const targetGroundId = await resolveEffectiveGroundId(groundId);
       const { data, error } = await supabaseAdmin
         .from("ground_bookings")
         .select("start_hour, end_hour, player_name, booking_date")
-        .eq("ground_id", groundId)
+        .eq("ground_id", targetGroundId)
         .in("booking_date", dates)
         .neq("status", "cancelled");
       if (error) throw error;
@@ -400,7 +495,7 @@ async function getWindowAvailabilitySummary(
 
 export async function getGroundAvailability(groundIdInput: string | null, date: string) {
   const ground = await getGround();
-  const groundId = groundIdInput || ground.id;
+  const groundId = !groundIdInput || groundIdInput === DEFAULT_GROUND.id ? ground.id : groundIdInput;
   const { dateStr: todayStr, minutesOfDay: nowMinutes } = getIstNowParts();
 
   const [dayBookings, windowSummary] = await Promise.all([
@@ -505,50 +600,82 @@ export async function createGroundBookings(input: CreateBookingInput) {
   }
 
   const createdBookings: StoredBooking[] = [];
-  const playerId = input.playerId || input.playerName.toLowerCase().replace(/\s+/g, "-") || "guest";
+  const playerId =
+    input.playerId ||
+    input.playerEmail?.trim().toLowerCase() ||
+    input.playerName.toLowerCase().replace(/\s+/g, "-") ||
+    "guest";
+
+  const slotPrice = getSlotPriceForDate(input.bookingDate, ground);
+  let remainingPaid = Math.max(0, Number(input.paidAmount || 0));
+  const allocations = requestedSlots.map((slot) => {
+    const totalPrice = slotPrice;
+    const allocatedPaid = Math.min(totalPrice, remainingPaid);
+    remainingPaid = Math.max(0, remainingPaid - allocatedPaid);
+    const balanceDue = Math.max(0, totalPrice - allocatedPaid);
+    const paymentStatus =
+      totalPrice > 0 && allocatedPaid >= totalPrice
+        ? "paid"
+        : allocatedPaid > 0
+          ? "partial"
+          : "pending";
+    return { slot, totalPrice, allocatedPaid, balanceDue, paymentStatus };
+  });
 
   if (isSupabaseConfigured()) {
     try {
-      const slotPrice = getSlotPriceForDate(input.bookingDate, ground);
-      for (const slot of requestedSlots) {
-        const totalPrice = slotPrice;
+      const targetGroundId =
+        groundId === DEFAULT_GROUND.id ? (await getGround()).id : groundId;
+
+      for (const item of allocations) {
+        const { slot, totalPrice, allocatedPaid, balanceDue, paymentStatus } = item;
+        const buildPayload = (includeExtras: boolean, ceilHours: boolean) => ({
+          ground_id: targetGroundId,
+          player_id: playerId,
+          player_name: input.playerName,
+          player_phone: input.playerPhone || "",
+          booking_date: input.bookingDate,
+          start_hour: slot.startHour,
+          end_hour: ceilHours ? Math.ceil(slot.endHour) : slot.endHour,
+          total_hours: ceilHours ? Math.ceil(slot.durationHours) : slot.durationHours,
+          total_price: totalPrice,
+          status: "confirmed",
+          payment_status: paymentStatus,
+          notes: input.notes || "",
+          ...(includeExtras
+            ? {
+                paid_amount: allocatedPaid,
+                balance_due: balanceDue,
+                payment_method: input.paymentMethod || "venue",
+                razorpay_order_id: input.razorpayOrderId || null,
+                razorpay_payment_id: input.razorpayPaymentId || null,
+                admin_otp_id: input.adminOtpId || null,
+              }
+            : {}),
+        });
+
+        let includeExtras = true;
+        let ceilHours = false;
         let insertRes = await supabaseAdmin
           .from("ground_bookings")
-          .insert({
-            ground_id: groundId,
-            player_id: playerId,
-            player_name: input.playerName,
-            player_phone: input.playerPhone || "",
-            booking_date: input.bookingDate,
-            start_hour: slot.startHour,
-            end_hour: slot.endHour,
-            total_hours: slot.durationHours,
-            total_price: totalPrice,
-            status: "confirmed",
-            payment_status: "pending",
-            notes: input.notes || "",
-          })
+          .insert(buildPayload(includeExtras, ceilHours))
           .select("*, grounds(name)")
           .single();
 
-        // Fallback if Supabase ground_bookings uses INTEGER hour columns for 17.5
-        if (insertRes.error && insertRes.error.code === "22P02") {
+        if (insertRes.error && isColumnMissingError(insertRes.error)) {
+          includeExtras = false;
           insertRes = await supabaseAdmin
             .from("ground_bookings")
-            .insert({
-              ground_id: groundId,
-              player_id: playerId,
-              player_name: input.playerName,
-              player_phone: input.playerPhone || "",
-              booking_date: input.bookingDate,
-              start_hour: slot.startHour,
-              end_hour: Math.ceil(slot.endHour),
-              total_hours: Math.ceil(slot.durationHours),
-              total_price: totalPrice,
-              status: "confirmed",
-              payment_status: "pending",
-              notes: input.notes || "",
-            })
+            .insert(buildPayload(false, ceilHours))
+            .select("*, grounds(name)")
+            .single();
+        }
+
+        if (insertRes.error && isIntegerSyntaxError(insertRes.error)) {
+          ceilHours = true;
+          insertRes = await supabaseAdmin
+            .from("ground_bookings")
+            .insert(buildPayload(includeExtras, true))
             .select("*, grounds(name)")
             .single();
         }
@@ -563,7 +690,13 @@ export async function createGroundBookings(input: CreateBookingInput) {
           throw insertRes.error;
         }
 
-        createdBookings.push(mapSupabaseBooking(insertRes.data, ground.name));
+        const mapped = mapSupabaseBooking(insertRes.data, ground.name);
+        createdBookings.push({
+          ...mapped,
+          paidAmount: allocatedPaid,
+          balanceDue,
+          paymentMethod: input.paymentMethod || mapped.paymentMethod || "venue",
+        });
       }
 
       return { status: 200 as const, bookings: createdBookings, ground };
@@ -575,21 +708,9 @@ export async function createGroundBookings(input: CreateBookingInput) {
   // Local JSON persistence
   const db = loadLocalDb();
   const nowIso = new Date().toISOString();
-  const localSlotPrice = getSlotPriceForDate(input.bookingDate, db.ground);
-  let remainingPaid = Math.max(0, Number(input.paidAmount || 0));
 
-  for (const slot of requestedSlots) {
-    const totalPrice = localSlotPrice;
-    const allocatedPaid = Math.min(totalPrice, remainingPaid);
-    remainingPaid = Math.max(0, remainingPaid - allocatedPaid);
-    const balanceDue = Math.max(0, totalPrice - allocatedPaid);
-    const paymentStatus =
-      totalPrice > 0 && allocatedPaid >= totalPrice
-        ? "paid"
-        : allocatedPaid > 0
-          ? "partial"
-          : "pending";
-
+  for (const item of allocations) {
+    const { slot, totalPrice, allocatedPaid, balanceDue, paymentStatus } = item;
     const record: StoredBooking = {
       id: `gb-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
       groundId: db.ground.id,
@@ -693,11 +814,13 @@ export async function listGroundBookings(filters: {
       if (filters.status) query = query.eq("status", filters.status);
       if (filters.dateFrom) query = query.gte("booking_date", filters.dateFrom);
       if (filters.dateTo) query = query.lte("booking_date", filters.dateTo);
-      if (filters.playerId) query = query.eq("player_id", filters.playerId);
 
       const { data, error } = await query;
       if (error) throw error;
       bookings = (data || []).map((b) => mapSupabaseBooking(b, ground.name));
+      if (filters.playerId) {
+        bookings = filterLocalBookings(bookings, { playerId: filters.playerId });
+      }
     } catch (err) {
       if (!isFallbackError(err)) throw err;
       bookings = filterLocalBookings(loadLocalDb().bookings, filters);
@@ -864,6 +987,72 @@ export async function sendBookingConfirmationEmail(params: {
   }
 }
 
+function mapSupabaseCheckout(row: Record<string, unknown>): PendingGroundCheckout {
+  return {
+    checkoutId: String(row.checkout_id),
+    groundId: String(row.ground_id),
+    groundName: String(row.ground_name),
+    location: String(row.location),
+    bookingDate: String(row.booking_date),
+    slotIds: Array.isArray(row.slot_ids) ? (row.slot_ids as GroundSlotId[]) : [],
+    slotLabels: Array.isArray(row.slot_labels) ? (row.slot_labels as string[]) : [],
+    totalHours: Number(row.total_hours || 0),
+    totalPrice: Number(row.total_price || 0),
+    minPayable: Number(row.min_payable || 1500),
+    playerName: String(row.player_name || ""),
+    playerEmail: String(row.player_email || ""),
+    playerPhone: String(row.player_phone || ""),
+    notes: String(row.notes || ""),
+    emailVerifiedAt: String(row.email_verified_at || row.created_at || new Date().toISOString()),
+    createdAt: String(row.created_at || new Date().toISOString()),
+  };
+}
+
+function mapSupabaseAdminOtp(row: Record<string, unknown>): AdminBookingOtp {
+  return {
+    id: String(row.id),
+    code: String(row.code),
+    bookingRequestId: row.booking_request_id ? String(row.booking_request_id) : undefined,
+    playerName: row.player_name ? String(row.player_name) : undefined,
+    playerPhone: row.player_phone ? String(row.player_phone) : undefined,
+    bookingDate: row.booking_date ? String(row.booking_date) : undefined,
+    slotSummary: row.slot_summary ? String(row.slot_summary) : undefined,
+    notes: row.notes ? String(row.notes) : undefined,
+    status: String(row.status || "active") as AdminBookingOtp["status"],
+    createdBy: String(row.created_by || "Admin"),
+    createdAt: String(row.created_at || new Date().toISOString()),
+    expiresAt: String(row.expires_at),
+    usedAt: row.used_at ? String(row.used_at) : undefined,
+    bookingId: row.booking_id ? String(row.booking_id) : undefined,
+  };
+}
+
+async function deleteCheckoutSessionRecord(checkoutId: string): Promise<void> {
+  if (isSupabaseConfigured()) {
+    try {
+      const { error } = await supabaseAdmin
+        .from("ground_checkouts")
+        .delete()
+        .eq("checkout_id", checkoutId);
+      if (!error) return;
+      if (!isFallbackError(error)) {
+        console.error("Failed deleting Supabase checkout:", error);
+      }
+    } catch (err) {
+      if (!isFallbackError(err)) {
+        console.error("Failed deleting Supabase checkout:", err);
+      }
+    }
+  }
+
+  const db = loadLocalDb();
+  const next = db.checkoutSessions.filter((c) => c.checkoutId !== checkoutId);
+  if (next.length !== db.checkoutSessions.length) {
+    db.checkoutSessions = next;
+    saveLocalDb(db);
+  }
+}
+
 /** Create or update a verified checkout session after Email OTP verification. */
 export async function createCheckoutSession(input: {
   groundId?: string;
@@ -902,7 +1091,8 @@ export async function createCheckoutSession(input: {
     }
   }
 
-  const groundId = input.groundId || ground.id;
+  const groundId =
+    !input.groundId || input.groundId === DEFAULT_GROUND.id ? ground.id : input.groundId;
   const dayBookings = await getActiveBookingsForDates(groundId, [input.bookingDate]);
   for (const slot of requestedSlots) {
     const conflict = dayBookings.find((b) =>
@@ -942,8 +1132,38 @@ export async function createCheckoutSession(input: {
     createdAt: nowIso,
   };
 
+  if (isSupabaseConfigured()) {
+    try {
+      const cutoffIso = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
+      await supabaseAdmin.from("ground_checkouts").delete().lt("created_at", cutoffIso);
+
+      const { error } = await supabaseAdmin.from("ground_checkouts").insert({
+        checkout_id: checkout.checkoutId,
+        ground_id: checkout.groundId,
+        ground_name: checkout.groundName,
+        location: checkout.location,
+        booking_date: checkout.bookingDate,
+        slot_ids: checkout.slotIds,
+        slot_labels: checkout.slotLabels,
+        total_hours: checkout.totalHours,
+        total_price: checkout.totalPrice,
+        min_payable: checkout.minPayable,
+        player_name: checkout.playerName,
+        player_email: checkout.playerEmail,
+        player_phone: checkout.playerPhone,
+        notes: checkout.notes,
+        email_verified_at: checkout.emailVerifiedAt,
+        created_at: checkout.createdAt,
+      });
+
+      if (error) throw error;
+      return { status: 200, checkout };
+    } catch (err) {
+      if (!isFallbackError(err)) throw err;
+    }
+  }
+
   const db = loadLocalDb();
-  // Prune checkouts older than 24h
   const cutoff = Date.now() - 24 * 60 * 60 * 1000;
   db.checkoutSessions = db.checkoutSessions.filter(
     (c) => Date.parse(c.createdAt) >= cutoff
@@ -955,14 +1175,48 @@ export async function createCheckoutSession(input: {
 }
 
 /** Retrieve a pending checkout session with live slot availability check. */
-export async function getCheckoutSession(checkoutId: string) {
-  const db = loadLocalDb();
-  const checkout = db.checkoutSessions.find((c) => c.checkoutId === checkoutId);
+export async function getCheckoutSession(
+  checkoutId: string,
+  fallbackCheckout?: PendingGroundCheckout | null
+) {
+  let checkout: PendingGroundCheckout | undefined;
+
+  if (isSupabaseConfigured()) {
+    try {
+      const { data, error } = await supabaseAdmin
+        .from("ground_checkouts")
+        .select("*")
+        .eq("checkout_id", checkoutId)
+        .maybeSingle();
+      if (error) throw error;
+      if (data) {
+        checkout = mapSupabaseCheckout(data as Record<string, unknown>);
+      }
+    } catch (err) {
+      if (!isFallbackError(err)) throw err;
+    }
+  }
+
+  if (!checkout) {
+    const db = loadLocalDb();
+    checkout = db.checkoutSessions.find((c) => c.checkoutId === checkoutId);
+  }
+
+  if (!checkout && fallbackCheckout && fallbackCheckout.checkoutId === checkoutId) {
+    const ageMs = Date.now() - Date.parse(fallbackCheckout.createdAt);
+    if (Number.isFinite(ageMs) && ageMs <= 24 * 60 * 60 * 1000) {
+      checkout = fallbackCheckout;
+    }
+  }
+
   if (!checkout) {
     return null;
   }
 
-  const dayBookings = await getActiveBookingsForDates(checkout.groundId, [checkout.bookingDate]);
+  const ground = await getGround();
+  const targetGroundId =
+    checkout.groundId === DEFAULT_GROUND.id ? ground.id : checkout.groundId;
+  const dayBookings = await getActiveBookingsForDates(targetGroundId, [checkout.bookingDate]);
   const requestedSlots = resolveRequestedSlots({ slotIds: checkout.slotIds });
   const { dateStr: todayStr, minutesOfDay: nowMinutes } = getIstNowParts();
 
@@ -983,7 +1237,7 @@ export async function getCheckoutSession(checkoutId: string) {
 
   return {
     checkout,
-    ground: db.ground,
+    ground,
     conflictMessage,
   };
 }
@@ -999,15 +1253,74 @@ export async function generateAdminBookingOtp(input: {
   notes?: string;
   ttlMinutes?: number;
 }): Promise<AdminBookingOtp> {
-  const db = loadLocalDb();
   const now = Date.now();
   const ttlMs = (input.ttlMinutes || 30) * 60 * 1000;
+  const code = Math.floor(100000 + Math.random() * 900000).toString();
 
+  if (isSupabaseConfigured()) {
+    try {
+      let linkedCheckout: PendingGroundCheckout | undefined;
+      if (input.bookingRequestId) {
+        const { data: chkRow, error: chkErr } = await supabaseAdmin
+          .from("ground_checkouts")
+          .select("*")
+          .eq("checkout_id", input.bookingRequestId)
+          .maybeSingle();
+        if (chkErr) throw chkErr;
+        if (chkRow) {
+          linkedCheckout = mapSupabaseCheckout(chkRow as Record<string, unknown>);
+          await supabaseAdmin
+            .from("ground_admin_otps")
+            .update({ status: "revoked" })
+            .eq("booking_request_id", linkedCheckout.checkoutId)
+            .eq("status", "active");
+        }
+      }
+
+      const otpRecord: AdminBookingOtp = {
+        id: `otp-${now}-${Math.random().toString(36).slice(2, 6)}`,
+        code,
+        bookingRequestId: linkedCheckout?.checkoutId || input.bookingRequestId,
+        playerName: linkedCheckout?.playerName || (input.playerName || "").trim() || undefined,
+        playerPhone: linkedCheckout?.playerPhone || (input.playerPhone || "").trim() || undefined,
+        bookingDate: linkedCheckout?.bookingDate || input.bookingDate || undefined,
+        slotSummary: linkedCheckout
+          ? linkedCheckout.slotLabels.join(", ")
+          : input.slotSummary || undefined,
+        notes: linkedCheckout?.notes || (input.notes || "").trim() || undefined,
+        status: "active",
+        createdBy: input.createdBy,
+        createdAt: new Date(now).toISOString(),
+        expiresAt: new Date(now + ttlMs).toISOString(),
+      };
+
+      const { error: insErr } = await supabaseAdmin.from("ground_admin_otps").insert({
+        id: otpRecord.id,
+        code: otpRecord.code,
+        booking_request_id: otpRecord.bookingRequestId || null,
+        player_name: otpRecord.playerName || null,
+        player_phone: otpRecord.playerPhone || null,
+        booking_date: otpRecord.bookingDate || null,
+        slot_summary: otpRecord.slotSummary || null,
+        notes: otpRecord.notes || null,
+        status: otpRecord.status,
+        created_by: otpRecord.createdBy,
+        created_at: otpRecord.createdAt,
+        expires_at: otpRecord.expiresAt,
+      });
+
+      if (insErr) throw insErr;
+      return otpRecord;
+    } catch (err) {
+      if (!isFallbackError(err)) throw err;
+    }
+  }
+
+  const db = loadLocalDb();
   const linkedCheckout = input.bookingRequestId
     ? db.checkoutSessions.find((c) => c.checkoutId === input.bookingRequestId)
     : undefined;
 
-  // Revoke any older active OTP for the same checkout request so there's one clean active code
   if (linkedCheckout) {
     db.adminOtps.forEach((o) => {
       if (o.bookingRequestId === linkedCheckout.checkoutId && o.status === "active") {
@@ -1016,7 +1329,6 @@ export async function generateAdminBookingOtp(input: {
     });
   }
 
-  const code = Math.floor(100000 + Math.random() * 900000).toString();
   const otpRecord: AdminBookingOtp = {
     id: `otp-${now}-${Math.random().toString(36).slice(2, 6)}`,
     code,
@@ -1038,10 +1350,46 @@ export async function generateAdminBookingOtp(input: {
 }
 
 export async function listAdminOtpsAndRequests() {
-  const db = loadLocalDb();
   const now = Date.now();
   const cutoff = now - 24 * 60 * 60 * 1000;
+  const cutoffIso = new Date(cutoff).toISOString();
 
+  if (isSupabaseConfigured()) {
+    try {
+      const [otpsRes, checkoutsRes] = await Promise.all([
+        supabaseAdmin
+          .from("ground_admin_otps")
+          .select("*")
+          .gte("created_at", cutoffIso)
+          .order("created_at", { ascending: false }),
+        supabaseAdmin
+          .from("ground_checkouts")
+          .select("*")
+          .gte("created_at", cutoffIso)
+          .order("created_at", { ascending: false }),
+      ]);
+
+      if (otpsRes.error) throw otpsRes.error;
+      if (checkoutsRes.error) throw checkoutsRes.error;
+
+      const otps = (otpsRes.data || []).map((row) => {
+        const mapped = mapSupabaseAdminOtp(row as Record<string, unknown>);
+        return {
+          ...mapped,
+          isExpired: mapped.status === "active" && Date.parse(mapped.expiresAt) < now,
+        };
+      });
+      const pendingRequests = (checkoutsRes.data || []).map((row) =>
+        mapSupabaseCheckout(row as Record<string, unknown>)
+      );
+
+      return { otps, pendingRequests };
+    } catch (err) {
+      if (!isFallbackError(err)) throw err;
+    }
+  }
+
+  const db = loadLocalDb();
   const otps = db.adminOtps
     .filter((o) => Date.parse(o.createdAt) >= cutoff)
     .map((o) => ({
@@ -1057,6 +1405,33 @@ export async function listAdminOtpsAndRequests() {
 }
 
 export async function revokeAdminOtp(otpId: string) {
+  if (isSupabaseConfigured()) {
+    try {
+      const { data: target, error: fetchErr } = await supabaseAdmin
+        .from("ground_admin_otps")
+        .select("id, status")
+        .eq("id", otpId)
+        .maybeSingle();
+
+      if (fetchErr) throw fetchErr;
+      if (!target) {
+        return { status: 404 as const, error: "OTP not found." };
+      }
+      if (target.status !== "active") {
+        return { status: 400 as const, error: `OTP is already ${target.status}.` };
+      }
+
+      const { error: updateErr } = await supabaseAdmin
+        .from("ground_admin_otps")
+        .update({ status: "revoked" })
+        .eq("id", otpId);
+      if (updateErr) throw updateErr;
+      return { status: 200 as const };
+    } catch (err) {
+      if (!isFallbackError(err)) throw err;
+    }
+  }
+
   const db = loadLocalDb();
   const target = db.adminOtps.find((o) => o.id === otpId);
   if (!target) {
@@ -1076,8 +1451,9 @@ export async function confirmCheckoutWithPayment(input: {
   amountPaid: number;
   orderId: string;
   paymentId: string;
+  fallbackCheckout?: PendingGroundCheckout | null;
 }) {
-  const sessionInfo = await getCheckoutSession(input.checkoutId);
+  const sessionInfo = await getCheckoutSession(input.checkoutId, input.fallbackCheckout);
   if (!sessionInfo) {
     return { status: 404 as const, error: "Checkout session expired or not found. Please start booking again." };
   }
@@ -1113,10 +1489,7 @@ export async function confirmCheckoutWithPayment(input: {
     return created;
   }
 
-  // Remove completed checkout session
-  const db = loadLocalDb();
-  db.checkoutSessions = db.checkoutSessions.filter((c) => c.checkoutId !== checkout.checkoutId);
-  saveLocalDb(db);
+  await deleteCheckoutSessionRecord(checkout.checkoutId);
 
   await sendBookingConfirmationEmail({
     bookings: created.bookings,
@@ -1143,8 +1516,9 @@ export async function confirmCheckoutWithPayment(input: {
 export async function confirmCheckoutWithAdminOtp(input: {
   checkoutId: string;
   otpCode: string;
+  fallbackCheckout?: PendingGroundCheckout | null;
 }) {
-  const sessionInfo = await getCheckoutSession(input.checkoutId);
+  const sessionInfo = await getCheckoutSession(input.checkoutId, input.fallbackCheckout);
   if (!sessionInfo) {
     return { status: 404 as const, error: "Checkout session expired or not found. Please start booking again." };
   }
@@ -1155,23 +1529,47 @@ export async function confirmCheckoutWithAdminOtp(input: {
     return { status: 400 as const, error: "Please enter a valid 6-digit Admin Confirmation OTP." };
   }
 
-  const db = loadLocalDb();
   const now = Date.now();
+  let matchingOtp: AdminBookingOtp | undefined;
+  let usedSupabaseOtpStore = false;
 
-  // Prefer an OTP explicitly linked to this checkoutId, or a general caller OTP with no bookingRequestId
-  const matchingOtp =
-    db.adminOtps.find(
-      (o) =>
-        o.code === cleanCode &&
-        o.status === "active" &&
-        o.bookingRequestId === checkout.checkoutId
-    ) ||
-    db.adminOtps.find(
-      (o) =>
-        o.code === cleanCode &&
-        o.status === "active" &&
-        !o.bookingRequestId
-    );
+  if (isSupabaseConfigured()) {
+    try {
+      const { data: activeOtps, error } = await supabaseAdmin
+        .from("ground_admin_otps")
+        .select("*")
+        .eq("code", cleanCode)
+        .eq("status", "active");
+      if (error) throw error;
+
+      const mappedOtps = (activeOtps || []).map((row) =>
+        mapSupabaseAdminOtp(row as Record<string, unknown>)
+      );
+      matchingOtp =
+        mappedOtps.find((o) => o.bookingRequestId === checkout.checkoutId) ||
+        mappedOtps.find((o) => !o.bookingRequestId);
+      usedSupabaseOtpStore = true;
+    } catch (err) {
+      if (!isFallbackError(err)) throw err;
+    }
+  }
+
+  if (!usedSupabaseOtpStore) {
+    const db = loadLocalDb();
+    matchingOtp =
+      db.adminOtps.find(
+        (o) =>
+          o.code === cleanCode &&
+          o.status === "active" &&
+          o.bookingRequestId === checkout.checkoutId
+      ) ||
+      db.adminOtps.find(
+        (o) =>
+          o.code === cleanCode &&
+          o.status === "active" &&
+          !o.bookingRequestId
+      );
+  }
 
   if (!matchingOtp) {
     return {
@@ -1204,23 +1602,39 @@ export async function confirmCheckoutWithAdminOtp(input: {
     return created;
   }
 
-  // Mark OTP as used and clear checkout session
-  const freshDb = loadLocalDb();
-  const otpToMark = freshDb.adminOtps.find((o) => o.id === matchingOtp.id);
-  if (otpToMark) {
-    otpToMark.status = "used";
-    otpToMark.usedAt = new Date().toISOString();
-    otpToMark.bookingId = created.bookings[0]?.id;
-    otpToMark.bookingRequestId = checkout.checkoutId;
-    otpToMark.playerName = checkout.playerName;
-    otpToMark.playerPhone = checkout.playerPhone || otpToMark.playerPhone;
-    otpToMark.bookingDate = checkout.bookingDate;
-    otpToMark.slotSummary = checkout.slotLabels.join(", ");
+  if (usedSupabaseOtpStore) {
+    await supabaseAdmin
+      .from("ground_admin_otps")
+      .update({
+        status: "used",
+        used_at: new Date().toISOString(),
+        booking_id: created.bookings[0]?.id || null,
+        booking_request_id: checkout.checkoutId,
+        player_name: checkout.playerName,
+        player_phone: checkout.playerPhone || matchingOtp.playerPhone || null,
+        booking_date: checkout.bookingDate,
+        slot_summary: checkout.slotLabels.join(", "),
+      })
+      .eq("id", matchingOtp.id);
+    await deleteCheckoutSessionRecord(checkout.checkoutId);
+  } else {
+    const freshDb = loadLocalDb();
+    const otpToMark = freshDb.adminOtps.find((o) => o.id === matchingOtp!.id);
+    if (otpToMark) {
+      otpToMark.status = "used";
+      otpToMark.usedAt = new Date().toISOString();
+      otpToMark.bookingId = created.bookings[0]?.id;
+      otpToMark.bookingRequestId = checkout.checkoutId;
+      otpToMark.playerName = checkout.playerName;
+      otpToMark.playerPhone = checkout.playerPhone || otpToMark.playerPhone;
+      otpToMark.bookingDate = checkout.bookingDate;
+      otpToMark.slotSummary = checkout.slotLabels.join(", ");
+    }
+    freshDb.checkoutSessions = freshDb.checkoutSessions.filter(
+      (c) => c.checkoutId !== checkout.checkoutId
+    );
+    saveLocalDb(freshDb);
   }
-  freshDb.checkoutSessions = freshDb.checkoutSessions.filter(
-    (c) => c.checkoutId !== checkout.checkoutId
-  );
-  saveLocalDb(freshDb);
 
   await sendBookingConfirmationEmail({
     bookings: created.bookings,

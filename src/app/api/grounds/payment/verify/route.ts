@@ -1,6 +1,11 @@
 import crypto from "crypto";
+import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
+import { PendingGroundCheckout } from "@/lib/groundConfig";
 import { confirmCheckoutWithPayment } from "@/lib/groundServer";
+import { verifyServerToken } from "@/lib/serverToken";
+
+const GROUND_CHECKOUT_COOKIE = "kdca_ground_checkout";
 
 // POST /api/grounds/payment/verify — verify Razorpay signature and confirm booking
 export async function POST(req: Request) {
@@ -29,18 +34,24 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: "Invalid payment signature." }, { status: 400 });
     }
 
+    const cookieStore = await cookies();
+    const fallbackCheckout = verifyServerToken<PendingGroundCheckout>(
+      cookieStore.get(GROUND_CHECKOUT_COOKIE)?.value
+    );
+
     const result = await confirmCheckoutWithPayment({
       checkoutId: String(checkoutId),
       amountPaid: Number(amountPaid),
       orderId: String(orderId),
       paymentId: String(paymentId),
+      fallbackCheckout,
     });
 
     if (result.status !== 200) {
       return NextResponse.json({ error: result.error }, { status: result.status });
     }
 
-    return NextResponse.json({
+    const res = NextResponse.json({
       success: true,
       message: "Payment verified and ground booking confirmed!",
       bookings: result.bookings,
@@ -48,6 +59,8 @@ export async function POST(req: Request) {
       totalPrice: result.totalPrice,
       balanceDue: result.balanceDue,
     });
+    res.cookies.set(GROUND_CHECKOUT_COOKIE, "", { path: "/", maxAge: 0 });
+    return res;
   } catch (err: unknown) {
     console.error("Ground payment verify error:", err);
     const msg = err instanceof Error ? err.message : "Failed to verify payment.";

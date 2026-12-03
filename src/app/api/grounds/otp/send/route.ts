@@ -1,7 +1,10 @@
 import { NextResponse } from "next/server";
 import { isSmtpConfigured, sendTransactionalEmail } from "@/lib/mailer";
+import { hashOtpValue, signServerToken } from "@/lib/serverToken";
 
-// Simple in-memory OTP store (works in local dev; in production, use Redis or DB)
+const GROUND_EMAIL_OTP_COOKIE = "kdca_ground_otp";
+
+// In-memory store paired with a signed HttpOnly cookie for multi-instance serverless
 const otpStore = new Map<string, { otp: string; expires: number }>();
 
 declare global {
@@ -20,10 +23,17 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: "Email is required." }, { status: 400 });
     }
 
+    const cleanEmail = String(email).trim().toLowerCase();
     const store = globalThis.globalOtpStore!;
     const otp = Math.floor(100000 + Math.random() * 900000).toString();
     const expires = Date.now() + 10 * 60 * 1000; // 10 minutes
-    store.set(String(email).trim().toLowerCase(), { otp, expires });
+    store.set(cleanEmail, { otp, expires });
+
+    const signedToken = signServerToken({
+      email: cleanEmail,
+      otpHash: hashOtpValue(cleanEmail, otp),
+      expires,
+    });
 
     const subject = "Your KDCA Ground Booking OTP";
     const html = `
@@ -45,13 +55,26 @@ export async function POST(req: Request) {
       html,
     });
 
+    const attachOtpCookie = (res: NextResponse) => {
+      res.cookies.set(GROUND_EMAIL_OTP_COOKIE, signedToken, {
+        httpOnly: true,
+        sameSite: "lax",
+        path: "/",
+        maxAge: 600,
+        secure: process.env.NODE_ENV === "production",
+      });
+      return res;
+    };
+
     if (mailResult.success) {
       console.log(`[OTP] Sent to ${email} via ${mailResult.provider}`);
-      return NextResponse.json({
-        success: true,
-        deliveryMode: mailResult.provider,
-        message: "OTP sent to your email.",
-      });
+      return attachOtpCookie(
+        NextResponse.json({
+          success: true,
+          deliveryMode: mailResult.provider,
+          message: "OTP sent to your email.",
+        })
+      );
     }
 
     // In local development only, fall back cleanly to dev OTP mode
@@ -67,13 +90,15 @@ export async function POST(req: Request) {
         : mailResult.error ||
           "SMTP server is not configured. Set SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_PASS, and SMTP_FROM in .env.local.";
 
-      return NextResponse.json({
-        success: true,
-        deliveryMode: "dev_fallback",
-        devOtp: otp,
-        warning,
-        message: "Local dev OTP generated.",
-      });
+      return attachOtpCookie(
+        NextResponse.json({
+          success: true,
+          deliveryMode: "dev_fallback",
+          devOtp: otp,
+          warning,
+          message: "Local dev OTP generated.",
+        })
+      );
     }
 
     return NextResponse.json(
