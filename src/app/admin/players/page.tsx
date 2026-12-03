@@ -12,13 +12,13 @@ import {
   Printer, 
   CheckCircle, 
   XCircle, 
-  Settings, 
   ShieldAlert, 
   Plus, 
   Lock, 
   User 
 } from "lucide-react";
 import toast from "react-hot-toast";
+import AdminNavbar from "@/components/admin/AdminNavbar";
 import { 
   getPlayers, 
   bulkApprovePlayers, 
@@ -31,6 +31,12 @@ import {
   scanAndMarkAttendance,
   getAttendanceLogs
 } from "@/lib/db";
+
+function getPlayerStatusBadgeClass(status: string): string {
+  if (status === "approved") return "bg-green-500/10 text-green-500 border-green-500/20";
+  if (status === "rejected") return "bg-red-500/10 text-red-500 border-red-500/20";
+  return "bg-yellow-500/10 text-yellow-500 border-yellow-500/20";
+}
 
 export default function PlayersList() {
   const router = useRouter();
@@ -352,63 +358,29 @@ export default function PlayersList() {
 
   return (
     <div className="min-h-screen bg-[#0a0003] text-white">
-      {/* Admin Nav Bar */}
-      <div className="bg-[#0f0005] border-b border-gold/15 px-5 md:px-10 py-4 flex items-center justify-between font-sans">
-        <div className="flex items-center gap-6">
-          <div className="flex items-center gap-2">
-            <div className="w-8 h-8 rounded-full bg-gold flex items-center justify-center text-maroon-dark text-xs font-bold font-serif">
-              K
-            </div>
-            <span className="text-xs uppercase tracking-[2px] font-bold text-gold">KDCA Admin</span>
-          </div>
-          <nav className="hidden lg:flex items-center gap-6 text-[11px] tracking-[1.5px] uppercase text-text-muted">
-            <Link href="/admin/dashboard" className="hover:text-white transition-colors">Overview</Link>
-            <Link href="/admin/players" className="text-gold font-bold">Players Directory</Link>
-            <Link href="/admin/camp" className="hover:text-white transition-colors">Camp Bookings</Link>
-            <Link href="/admin/scanner" className="hover:text-white transition-colors">Entrance Scanner</Link>
-            <Link href="/admin/attendance" className="hover:text-white transition-colors">Attendance Logs</Link>
-            <Link href="/admin/broadcast" className="hover:text-white transition-colors">Broadcasts</Link>
-            <Link href="/admin/analytics" className="hover:text-white transition-colors">Reports</Link>
-            {session.role === "superadmin" && (
-              <>
-                <Link href="/admin/audit" className="hover:text-white transition-colors text-red-400">Audit Logs</Link>
-                <Link href="/admin/settings" className="hover:text-white transition-colors"><Settings size={12} className="inline mr-1" /> Settings</Link>
-              </>
-            )}
-          </nav>
-        </div>
-        <div className="flex items-center gap-4 text-xs">
-          <span className="text-text-muted hidden md:inline">Logged in as: <span className="text-gold font-bold">{session.fullName}</span></span>
-          <button 
-            onClick={handleLogout}
-            className="text-[10px] tracking-[1.5px] uppercase font-bold text-red-400 flex items-center gap-1 bg-transparent border border-red-500/30 hover:bg-red-500/10 px-3 py-1.5 rounded-sm cursor-pointer transition-colors"
-          >
-            Logout
-          </button>
-        </div>
-      </div>
+      <AdminNavbar active="players" session={session} onLogout={handleLogout} />
 
       {/* Main Container */}
-      <div className="py-12 px-5 md:px-10 max-w-7xl mx-auto space-y-8 animate-fade-in">
+      <div className="py-6 sm:py-12 px-4 sm:px-5 md:px-10 max-w-7xl mx-auto space-y-6 sm:space-y-8 animate-fade-in">
         
         {/* Title Header */}
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-gold/15 pb-6">
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-gold/15 pb-5 sm:pb-6">
           <div>
             <div className="section-eyebrow !text-left !mb-1">KDCA Administration Panel</div>
-            <h1 className="text-3xl text-white font-normal uppercase tracking-[1px]">
+            <h1 className="text-2xl sm:text-3xl text-white font-normal uppercase tracking-[1px]">
               Players <span className="text-gold">Directory</span>
             </h1>
           </div>
-          <div className="flex gap-2">
+          <div className="grid grid-cols-2 sm:flex gap-2 w-full md:w-auto">
             <button 
               onClick={handleOpenAddModal}
-              className="btn-primary px-4 py-2.5 text-xs flex items-center gap-2"
+              className="btn-primary px-3 sm:px-4 py-2.5 min-h-[42px] text-xs flex items-center justify-center gap-1.5 sm:gap-2"
             >
               <Plus size={14} /> Add Player
             </button>
             <button 
               onClick={handleExportCSV}
-              className="btn-outline px-4 py-2.5 text-xs flex items-center gap-2"
+              className="btn-outline px-3 sm:px-4 py-2.5 min-h-[42px] text-xs flex items-center justify-center gap-1.5 sm:gap-2"
             >
               <Download size={14} /> Export CSV
             </button>
@@ -416,16 +388,16 @@ export default function PlayersList() {
         </div>
 
         {/* Searching & Advanced Filters Panel */}
-        <div className="bg-[#0f0005] border border-gold/15 p-6 rounded-sm space-y-4">
-          <div className="flex flex-col lg:flex-row gap-4">
+        <div className="bg-[#0f0005] border border-gold/15 p-4 sm:p-6 rounded-sm space-y-4">
+          <div className="flex flex-col lg:flex-row gap-3 sm:gap-4">
             
             {/* Fuse Search bar */}
             <div className="relative flex-1">
               <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 text-gold/50 font-sans" size={18} />
               <input 
                 type="text" 
-                placeholder="Fuzzy Search by name, phone, email, registration number..."
-                className="w-full bg-[#050001] border border-gold/20 text-white pl-11 pr-4 py-3 text-xs font-sans rounded-sm focus:outline-none focus:border-gold"
+                placeholder="Search name, phone, email, reg no..."
+                className="w-full bg-[#050001] border border-gold/20 text-white pl-11 pr-4 py-3 text-base sm:text-xs font-sans rounded-sm focus:outline-none focus:border-gold"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
               />
@@ -434,7 +406,7 @@ export default function PlayersList() {
             {/* Sorterm */}
             <div className="w-full lg:w-48">
               <select 
-                className="w-full bg-[#050001] border border-gold/20 text-white p-3 text-xs font-sans rounded-sm focus:outline-none focus:border-gold capitalize"
+                className="w-full bg-[#050001] border border-gold/20 text-white p-3 text-base sm:text-xs font-sans rounded-sm focus:outline-none focus:border-gold capitalize"
                 value={sortBy}
                 onChange={(e) => setSortBy(e.target.value)}
               >
@@ -451,7 +423,7 @@ export default function PlayersList() {
             <div>
               <label className="block text-[9px] tracking-[1.5px] uppercase text-text-muted font-sans font-bold mb-1">Status</label>
               <select 
-                className="w-full bg-[#050001] border border-gold/15 text-white p-2.5 text-xs font-sans rounded-sm focus:outline-none focus:border-gold"
+                className="w-full bg-[#050001] border border-gold/15 text-white p-2.5 text-base sm:text-xs font-sans rounded-sm focus:outline-none focus:border-gold"
                 value={statusFilter}
                 onChange={(e) => setStatusFilter(e.target.value)}
               >
@@ -464,7 +436,7 @@ export default function PlayersList() {
             <div>
               <label className="block text-[9px] tracking-[1.5px] uppercase text-text-muted font-sans font-bold mb-1">Age division</label>
               <select 
-                className="w-full bg-[#050001] border border-gold/15 text-white p-2.5 text-xs font-sans rounded-sm focus:outline-none focus:border-gold"
+                className="w-full bg-[#050001] border border-gold/15 text-white p-2.5 text-base sm:text-xs font-sans rounded-sm focus:outline-none focus:border-gold"
                 value={ageFilter}
                 onChange={(e) => setAgeFilter(e.target.value)}
               >
@@ -487,7 +459,7 @@ export default function PlayersList() {
             <div>
               <label className="block text-[9px] tracking-[1.5px] uppercase text-text-muted font-sans font-bold mb-1">Playing role</label>
               <select 
-                className="w-full bg-[#050001] border border-gold/15 text-white p-2.5 text-xs font-sans rounded-sm focus:outline-none focus:border-gold capitalize"
+                className="w-full bg-[#050001] border border-gold/15 text-white p-2.5 text-base sm:text-xs font-sans rounded-sm focus:outline-none focus:border-gold capitalize"
                 value={roleFilter}
                 onChange={(e) => setRoleFilter(e.target.value)}
               >
@@ -501,7 +473,7 @@ export default function PlayersList() {
             <div>
               <label className="block text-[9px] tracking-[1.5px] uppercase text-text-muted font-sans font-bold mb-1">Experience</label>
               <select 
-                className="w-full bg-[#050001] border border-gold/15 text-white p-2.5 text-xs font-sans rounded-sm focus:outline-none focus:border-gold capitalize"
+                className="w-full bg-[#050001] border border-gold/15 text-white p-2.5 text-base sm:text-xs font-sans rounded-sm focus:outline-none focus:border-gold capitalize"
                 value={expFilter}
                 onChange={(e) => setExpFilter(e.target.value)}
               >
@@ -518,36 +490,131 @@ export default function PlayersList() {
 
         {/* Bulk Action Controls Bar */}
         {selectedIds.length > 0 && (
-          <div className="bg-[#120508] border border-gold/30 p-4 rounded-sm flex items-center justify-between font-sans">
+          <div className="bg-[#120508] border border-gold/30 p-4 rounded-sm flex flex-col sm:flex-row sm:items-center justify-between gap-3 font-sans">
             <div className="text-xs text-gold">
               <span className="font-bold">{selectedIds.length}</span> player records selected
             </div>
-            <div className="flex gap-2">
+            <div className="flex flex-wrap gap-2">
               <button 
                 onClick={handleBulkApprove}
-                className="bg-green-600 hover:bg-green-700 text-white text-[10px] tracking-[1px] uppercase py-2 px-4 rounded-sm border-none cursor-pointer font-bold flex items-center gap-1.5 transition-colors"
+                className="flex-1 sm:flex-initial justify-center bg-green-600 hover:bg-green-700 text-white text-[10px] tracking-[1px] uppercase py-2.5 sm:py-2 px-3 sm:px-4 rounded-sm border-none cursor-pointer font-bold flex items-center gap-1.5 transition-colors"
               >
-                <CheckCircle size={12} /> Bulk Approve
+                <CheckCircle size={12} /> Approve
               </button>
               <button 
                 onClick={() => setShowBulkRejectModal(true)}
-                className="bg-red-600 hover:bg-red-700 text-white text-[10px] tracking-[1px] uppercase py-2 px-4 rounded-sm border-none cursor-pointer font-bold flex items-center gap-1.5 transition-colors"
+                className="flex-1 sm:flex-initial justify-center bg-red-600 hover:bg-red-700 text-white text-[10px] tracking-[1px] uppercase py-2.5 sm:py-2 px-3 sm:px-4 rounded-sm border-none cursor-pointer font-bold flex items-center gap-1.5 transition-colors"
               >
-                <XCircle size={12} /> Bulk Reject
+                <XCircle size={12} /> Reject
               </button>
               <button 
                 onClick={handleBulkPrintId}
-                className="bg-transparent text-white border border-white/20 text-[10px] tracking-[1px] uppercase py-2 px-4 rounded-sm cursor-pointer hover:bg-white/5 font-bold flex items-center gap-1.5 transition-colors"
+                className="w-full sm:w-auto justify-center bg-transparent text-white border border-white/20 text-[10px] tracking-[1px] uppercase py-2.5 sm:py-2 px-3 sm:px-4 rounded-sm cursor-pointer hover:bg-white/5 font-bold flex items-center gap-1.5 transition-colors"
               >
-                <Printer size={12} /> Bulk Print ID
+                <Printer size={12} /> Print ID
               </button>
             </div>
           </div>
         )}
 
-        {/* Players Directory Data Table */}
+        {/* Players Directory Data Cards (Mobile) & Table (Desktop) */}
         <div className="bg-[#0f0005] border border-gold/15 rounded-sm overflow-hidden shadow-lg">
-          <div className="overflow-x-auto">
+          {/* Mobile Card List */}
+          <div className="md:hidden font-sans">
+            <div className="px-4 py-3 border-b border-gold/15 bg-gold/5 flex items-center justify-between text-[11px] uppercase tracking-[1px] text-gold font-bold">
+              <label className="flex items-center gap-2.5 cursor-pointer">
+                <input
+                  type="checkbox"
+                  onChange={handleSelectAll}
+                  checked={sortedPlayers.length > 0 && selectedIds.length === sortedPlayers.length}
+                  className="w-4 h-4"
+                />
+                <span>Select All ({sortedPlayers.length})</span>
+              </label>
+            </div>
+            {isLoading ? (
+              <div className="p-4 space-y-3">
+                {Array.from({ length: 4 }).map((_, idx) => (
+                  <div key={idx} className="skeleton h-28 rounded-sm" />
+                ))}
+              </div>
+            ) : sortedPlayers.length === 0 ? (
+              <div className="px-4 py-10 text-center text-xs text-text-muted">
+                No athlete records found matching your specified filters.
+              </div>
+            ) : (
+              <div className="divide-y divide-white/10">
+                {sortedPlayers.map((player) => (
+                  <div key={player.id} className="p-4 space-y-3 text-xs">
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="flex items-start gap-3 min-w-0">
+                        <input
+                          type="checkbox"
+                          checked={selectedIds.includes(player.id)}
+                          onChange={() => handleSelectOne(player.id)}
+                          className="w-4 h-4 mt-1 shrink-0"
+                        />
+                        <div className="w-10 h-10 rounded-full border border-gold/30 overflow-hidden shrink-0">
+                          {/* eslint-disable-next-line @next/next/no-img-element */}
+                          <img src={player.photoData} alt="avatar list" className="w-full h-full object-cover" />
+                        </div>
+                        <div className="min-w-0">
+                          <div className="text-sm text-white font-bold break-words">{player.fullName}</div>
+                          <div className="font-mono text-[10px] text-gold font-bold mt-0.5">
+                            {player.regNumber || player.id.substring(0, 8)}
+                          </div>
+                          <div className="text-[10px] text-text-muted mt-1 break-words">
+                            {player.role} · {player.ageGroup} · {player.phone || player.email}
+                          </div>
+                        </div>
+                      </div>
+                      <span
+                        className={`px-2 py-0.5 rounded-sm text-[9px] uppercase font-bold border shrink-0 ${getPlayerStatusBadgeClass(
+                          player.status
+                        )}`}
+                      >
+                        {player.status}
+                      </span>
+                    </div>
+
+                    <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-white/5">
+                      <div className="flex items-center gap-2">
+                        {checkedInIds.has(player.id) ? (
+                          <span className="px-2 py-1 rounded-sm text-[9px] font-bold bg-green-500/10 text-green-400 border border-green-500/20">
+                            PRESENT
+                          </span>
+                        ) : player.status === "approved" ? (
+                          <button
+                            onClick={() => handleMarkAttendance(player)}
+                            className="bg-gold/10 hover:bg-gold/20 text-gold text-[10px] py-1.5 px-2.5 rounded-sm cursor-pointer border border-gold/25 font-bold uppercase"
+                          >
+                            Check In
+                          </button>
+                        ) : (
+                          <span className="px-2 py-1 rounded-sm text-[9px] font-bold text-text-muted border border-white/10">
+                            ABSENT
+                          </span>
+                        )}
+                        {player.paymentStatus && (
+                          <span className={`text-[10px] uppercase ${player.paymentStatus === "paid" ? "text-green-400" : "text-yellow-500"}`}>
+                            Pay: {player.paymentStatus}
+                          </span>
+                        )}
+                      </div>
+
+                      <Link href={`/admin/players/${player.id}`}>
+                        <button className="text-gold hover:text-gold-light transition-colors px-3 py-1.5 min-h-[36px] rounded-sm bg-gold/5 border border-gold/20 flex items-center gap-1.5 text-[10px] uppercase font-bold tracking-[1px]">
+                          <Eye size={13} /> View
+                        </button>
+                      </Link>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+
+          <div className="hidden md:block overflow-x-auto">
             <table className="w-full text-left border-collapse font-sans text-xs">
               <thead>
                 <tr className="border-b border-gold/20 bg-gold/5 text-gold font-bold uppercase tracking-[1px]">
@@ -628,11 +695,7 @@ export default function PlayersList() {
                       </td>
                       <td className="px-5 py-4">
                         <div className="space-y-1">
-                          <span className={`px-2.5 py-1 rounded-sm text-[10px] uppercase font-bold tracking-[0.5px] border block text-center ${
-                            player.status === "approved" ? "bg-green-500/10 text-green-500 border-green-500/20" :
-                            player.status === "rejected" ? "bg-red-500/10 text-red-500 border-red-500/20" :
-                            "bg-yellow-500/10 text-yellow-500 border-yellow-500/20"
-                          }`}>
+                          <span className={`px-2.5 py-1 rounded-sm text-[10px] uppercase font-bold tracking-[0.5px] border block text-center ${getPlayerStatusBadgeClass(player.status)}`}>
                             {player.status}
                           </span>
                           {player.paymentStatus && (
@@ -691,33 +754,33 @@ export default function PlayersList() {
 
       {/* BULK REJECT MODAL */}
       {showBulkRejectModal && (
-        <div className="fixed inset-0 bg-black/80 flex items-center justify-center z-50 p-5 backdrop-blur-sm">
-          <div className="bg-[#0f0005] border border-red-500/30 p-8 rounded-sm w-full max-w-md shadow-2xl relative font-sans text-white">
+        <div className="fixed inset-0 bg-black/80 flex items-end sm:items-center justify-center z-50 p-0 sm:p-5 backdrop-blur-sm overflow-y-auto">
+          <div className="bg-[#0f0005] border border-red-500/30 p-5 sm:p-8 rounded-t-xl sm:rounded-sm w-full max-w-md max-h-[90vh] overflow-y-auto shadow-2xl relative font-sans text-white">
             <div className="absolute top-0 left-0 right-0 h-[3px] bg-red-500" />
             <h3 className="text-lg text-white mb-2 uppercase tracking-[0.5px] flex items-center gap-2">
               <ShieldAlert className="text-red-500" size={20} /> Bulk Reject Applications
             </h3>
-            <p className="text-xs text-text-muted leading-[1.6] mb-6">
+            <p className="text-xs text-text-muted leading-[1.6] mb-5 sm:mb-6">
               You are rejecting <span className="text-red-400 font-bold">{selectedIds.length}</span> selected registrations. Provide a common reason that will be sent via automated notifications.
             </p>
             
             <textarea 
-              className="w-full bg-[#050001] border border-white/10 text-white p-3 font-sans rounded-sm focus:outline-none focus:border-red-500/50 mb-6 min-h-[100px] text-xs"
+              className="w-full bg-[#050001] border border-white/10 text-white p-3 font-sans rounded-sm focus:outline-none focus:border-red-500/50 mb-5 sm:mb-6 min-h-[100px] text-base sm:text-xs"
               placeholder="e.g. Uploaded document is blurry or missing signatures..."
               value={bulkRejectReason}
               onChange={(e) => setBulkRejectReason(e.target.value)}
             />
             
-            <div className="flex gap-4">
+            <div className="flex flex-col-reverse sm:flex-row gap-3 sm:gap-4">
               <button 
                 onClick={() => setShowBulkRejectModal(false)}
-                className="btn-outline flex-1 text-xs py-2.5"
+                className="btn-outline flex-1 text-xs py-3 sm:py-2.5 min-h-[44px]"
               >
                 Cancel
               </button>
               <button 
                 onClick={handleBulkRejectSubmit}
-                className="bg-red-600 hover:bg-red-700 text-white py-2.5 rounded-sm text-xs font-bold uppercase tracking-[1px] flex-1 border-none cursor-pointer"
+                className="bg-red-600 hover:bg-red-700 text-white py-3 sm:py-2.5 min-h-[44px] rounded-sm text-xs font-bold uppercase tracking-[1px] flex-1 border-none cursor-pointer"
                 disabled={!bulkRejectReason}
               >
                 Confirm Rejections
@@ -729,25 +792,25 @@ export default function PlayersList() {
 
       {/* ADD STUDENT MODAL */}
       {showAddModal && (
-        <div className="fixed inset-0 bg-black/80 flex items-center justify-center z-50 p-5 backdrop-blur-sm overflow-y-auto">
-          <div className="bg-[#0f0005] border border-gold/20 p-8 rounded-sm w-full max-w-2xl shadow-2xl relative font-sans text-white my-8">
+        <div className="fixed inset-0 bg-black/80 flex items-end sm:items-center justify-center z-50 p-0 sm:p-5 backdrop-blur-sm overflow-y-auto">
+          <div className="bg-[#0f0005] border border-gold/20 p-5 sm:p-8 rounded-t-xl sm:rounded-sm w-full max-w-2xl max-h-[92vh] overflow-y-auto shadow-2xl relative font-sans text-white sm:my-8">
             <div className="absolute top-0 left-0 right-0 h-[2px] bg-gradient-to-r from-transparent via-gold/50 to-transparent" />
             
-            <h3 className="text-xl text-white mb-1 uppercase tracking-[1px] flex items-center gap-2">
+            <h3 className="text-lg sm:text-xl text-white mb-1 uppercase tracking-[1px] flex items-center gap-2">
               <Plus className="text-gold" size={20} /> Add New Athlete Portal
             </h3>
-            <p className="text-xs text-text-muted mb-6">
+            <p className="text-xs text-text-muted mb-5 sm:mb-6">
               Create a unique player profile with registration credentials, payment audit markers, and secure records.
             </p>
 
-            <form onSubmit={handleAddPlayerSubmit} className="space-y-5">
+            <form onSubmit={handleAddPlayerSubmit} className="space-y-4 sm:space-y-5">
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 {/* Full name */}
                 <div>
                   <label className="block text-[10px] tracking-[1.5px] uppercase text-gold font-bold mb-1">Full Name *</label>
                   <input 
                     type="text" 
-                    className="w-full bg-[#050001] border border-gold/15 text-white p-2.5 text-xs rounded-sm focus:outline-none focus:border-gold"
+                    className="w-full bg-[#050001] border border-gold/15 text-white p-3 sm:p-2.5 text-base sm:text-xs rounded-sm focus:outline-none focus:border-gold"
                     placeholder="Same as Aadhaar card"
                     value={addFormData.fullName}
                     onChange={(e) => setAddFormData({...addFormData, fullName: e.target.value})}
@@ -760,7 +823,7 @@ export default function PlayersList() {
                   <label className="block text-[10px] tracking-[1.5px] uppercase text-gold font-bold mb-1">Date of Birth *</label>
                   <input 
                     type="date" 
-                    className="w-full bg-[#050001] border border-gold/15 text-white p-2.5 text-xs rounded-sm focus:outline-none focus:border-gold"
+                    className="w-full bg-[#050001] border border-gold/15 text-white p-3 sm:p-2.5 text-base sm:text-xs rounded-sm focus:outline-none focus:border-gold"
                     value={addFormData.dob}
                     onChange={(e) => setAddFormData({...addFormData, dob: e.target.value})}
                     required
@@ -772,7 +835,8 @@ export default function PlayersList() {
                   <label className="block text-[10px] tracking-[1.5px] uppercase text-gold font-bold mb-1">Phone Number</label>
                   <input 
                     type="tel" 
-                    className="w-full bg-[#050001] border border-gold/15 text-white p-2.5 text-xs rounded-sm focus:outline-none focus:border-gold"
+                    inputMode="tel"
+                    className="w-full bg-[#050001] border border-gold/15 text-white p-3 sm:p-2.5 text-base sm:text-xs rounded-sm focus:outline-none focus:border-gold"
                     placeholder="e.g. +91 9876543210"
                     value={addFormData.phone}
                     onChange={(e) => setAddFormData({...addFormData, phone: e.target.value})}
@@ -784,7 +848,8 @@ export default function PlayersList() {
                   <label className="block text-[10px] tracking-[1.5px] uppercase text-gold font-bold mb-1">Real Email Address</label>
                   <input 
                     type="email" 
-                    className="w-full bg-[#050001] border border-gold/15 text-white p-2.5 text-xs rounded-sm focus:outline-none focus:border-gold"
+                    inputMode="email"
+                    className="w-full bg-[#050001] border border-gold/15 text-white p-3 sm:p-2.5 text-base sm:text-xs rounded-sm focus:outline-none focus:border-gold"
                     placeholder="e.g. name@example.com"
                     value={addFormData.email}
                     onChange={(e) => setAddFormData({...addFormData, email: e.target.value})}
@@ -795,7 +860,7 @@ export default function PlayersList() {
                 <div>
                   <label className="block text-[10px] tracking-[1.5px] uppercase text-gold font-bold mb-1">Playing Role *</label>
                   <select 
-                    className="w-full bg-[#050001] border border-gold/15 text-white p-2.5 text-xs rounded-sm focus:outline-none focus:border-gold capitalize"
+                    className="w-full bg-[#050001] border border-gold/15 text-white p-3 sm:p-2.5 text-base sm:text-xs rounded-sm focus:outline-none focus:border-gold capitalize"
                     value={addFormData.role}
                     onChange={(e) => setAddFormData({...addFormData, role: e.target.value})}
                     required
@@ -812,7 +877,7 @@ export default function PlayersList() {
                 <div>
                   <label className="block text-[10px] tracking-[1.5px] uppercase text-gold font-bold mb-1">Experience Level *</label>
                   <select 
-                    className="w-full bg-[#050001] border border-gold/15 text-white p-2.5 text-xs rounded-sm focus:outline-none focus:border-gold capitalize"
+                    className="w-full bg-[#050001] border border-gold/15 text-white p-3 sm:p-2.5 text-base sm:text-xs rounded-sm focus:outline-none focus:border-gold capitalize"
                     value={addFormData.experience}
                     onChange={(e) => setAddFormData({...addFormData, experience: e.target.value})}
                     required
@@ -831,7 +896,8 @@ export default function PlayersList() {
                   <label className="block text-[10px] tracking-[1.5px] uppercase text-gold font-bold mb-1">12-Digit Aadhaar Number *</label>
                   <input 
                     type="text" 
-                    className="w-full bg-[#050001] border border-gold/15 text-white p-2.5 text-xs rounded-sm focus:outline-none focus:border-gold font-mono tracking-wider"
+                    inputMode="numeric"
+                    className="w-full bg-[#050001] border border-gold/15 text-white p-3 sm:p-2.5 text-base sm:text-xs rounded-sm focus:outline-none focus:border-gold font-mono tracking-wider"
                     placeholder="000000000000"
                     maxLength={12}
                     value={addFormData.aadhaarNumber.replace(/\D/g, "")}
@@ -845,7 +911,7 @@ export default function PlayersList() {
                   <label className="block text-[10px] tracking-[1.5px] uppercase text-gold font-bold mb-1">CricHeroes Link (Optional)</label>
                   <input 
                     type="url" 
-                    className="w-full bg-[#050001] border border-gold/15 text-white p-2.5 text-xs rounded-sm focus:outline-none focus:border-gold"
+                    className="w-full bg-[#050001] border border-gold/15 text-white p-3 sm:p-2.5 text-base sm:text-xs rounded-sm focus:outline-none focus:border-gold"
                     placeholder="https://cricheroes.in/..."
                     value={addFormData.cricherosLink}
                     onChange={(e) => setAddFormData({...addFormData, cricherosLink: e.target.value})}
@@ -856,7 +922,7 @@ export default function PlayersList() {
                 <div>
                   <label className="block text-[10px] tracking-[1.5px] uppercase text-gold font-bold mb-1">Payment Status</label>
                   <select 
-                    className="w-full bg-[#050001] border border-gold/15 text-white p-2.5 text-xs rounded-sm focus:outline-none focus:border-gold"
+                    className="w-full bg-[#050001] border border-gold/15 text-white p-3 sm:p-2.5 text-base sm:text-xs rounded-sm focus:outline-none focus:border-gold"
                     value={addFormData.paymentStatus}
                     onChange={(e) => setAddFormData({...addFormData, paymentStatus: e.target.value})}
                   >
@@ -870,7 +936,7 @@ export default function PlayersList() {
                   <label className="block text-[10px] tracking-[1.5px] uppercase text-gold font-bold mb-1">Payment Reference</label>
                   <input 
                     type="text" 
-                    className="w-full bg-[#050001] border border-gold/15 text-white p-2.5 text-xs rounded-sm focus:outline-none focus:border-gold"
+                    className="w-full bg-[#050001] border border-gold/15 text-white p-3 sm:p-2.5 text-base sm:text-xs rounded-sm focus:outline-none focus:border-gold"
                     placeholder="e.g. Razorpay Order / Cash Receipt"
                     value={addFormData.paymentRef}
                     onChange={(e) => setAddFormData({...addFormData, paymentRef: e.target.value})}
@@ -890,7 +956,7 @@ export default function PlayersList() {
                   <label className="block text-[9px] tracking-[1.5px] uppercase text-text-muted font-bold mb-1">Portal Password (Editable) *</label>
                   <input 
                     type="text" 
-                    className="w-full bg-[#050001] border border-gold/20 text-gold p-2.5 text-xs font-mono rounded-sm focus:outline-none focus:border-gold font-bold"
+                    className="w-full bg-[#050001] border border-gold/20 text-gold p-3 sm:p-2.5 text-base sm:text-xs font-mono rounded-sm focus:outline-none focus:border-gold font-bold"
                     value={addFormData.password}
                     onChange={(e) => setAddFormData({...addFormData, password: e.target.value})}
                     required
@@ -898,18 +964,18 @@ export default function PlayersList() {
                 </div>
               </div>
 
-              <div className="flex gap-4 pt-4 border-t border-gold/10">
+              <div className="flex flex-col-reverse sm:flex-row gap-3 sm:gap-4 pt-4 border-t border-gold/10 pb-2 sm:pb-0">
                 <button 
                   type="button"
                   onClick={() => setShowAddModal(false)}
-                  className="btn-outline flex-1 text-xs py-3"
+                  className="btn-outline flex-1 text-xs py-3 min-h-[46px]"
                   disabled={isSubmittingPlayer}
                 >
                   Cancel
                 </button>
                 <button 
                   type="submit"
-                  className="btn-primary flex-1 text-xs py-3 font-bold"
+                  className="btn-primary flex-1 text-xs py-3 min-h-[46px] font-bold"
                   disabled={isSubmittingPlayer}
                 >
                   {isSubmittingPlayer ? "Registering Athlete..." : "Save Athlete Details"}

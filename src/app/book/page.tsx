@@ -398,7 +398,7 @@ export default function BookGroundPage() {
   return (
     <div className="min-h-screen bg-[#0a0003] text-white">
       {/* Hero Header */}
-      <div className="bg-gradient-to-br from-[#3D0009] via-maroon to-[#1a0005] py-14 px-5 md:px-10 text-center relative overflow-hidden">
+      <div className="bg-gradient-to-br from-[#3D0009] via-maroon to-[#1a0005] pt-5 pb-10 sm:py-14 px-4 md:px-10 text-center relative overflow-hidden">
         <div
           className="absolute inset-0 opacity-[0.03]"
           style={{
@@ -408,10 +408,10 @@ export default function BookGroundPage() {
           }}
         />
 
-        <div className="absolute top-6 left-5 md:left-10 z-20">
+        <div className="relative z-20 flex justify-start mb-4 sm:mb-0 sm:absolute sm:top-6 sm:left-10">
           <Link
             href="/"
-            className="text-gold hover:text-white flex items-center gap-2 text-xs font-sans tracking-[1px] uppercase transition-colors"
+            className="text-gold hover:text-white inline-flex items-center gap-2 text-xs font-sans tracking-[1px] uppercase transition-colors py-1"
           >
             <ArrowLeft size={14} /> Back to Home
           </Link>
@@ -419,16 +419,16 @@ export default function BookGroundPage() {
 
         <div className="relative z-10 max-w-4xl mx-auto">
           <div className="section-eyebrow">Facility Reservation</div>
-          <h1 className="text-[32px] md:text-[42px] text-white mb-3 font-normal">
+          <h1 className="text-[28px] sm:text-[32px] md:text-[42px] text-white mb-2.5 sm:mb-3 font-normal leading-tight">
             Book a <span className="text-gold">Ground</span>
           </h1>
-          <p className="text-[14px] text-text-light font-sans max-w-lg mx-auto leading-[1.7]">
+          <p className="text-xs sm:text-[14px] text-text-light font-sans max-w-lg mx-auto leading-[1.7]">
             Reserve your session at {ground.name}. Choose a date within the next 7 days and select an available slot below.
           </p>
         </div>
       </div>
 
-      <div className="max-w-5xl mx-auto px-5 md:px-10 py-10 space-y-8 animate-fade-in">
+      <div className="max-w-5xl mx-auto px-4 sm:px-5 md:px-10 py-6 sm:py-10 space-y-6 sm:space-y-8 animate-fade-in">
         {/* Tab Navigation */}
         <div className="flex gap-1 bg-[#0f0005] border border-gold/15 rounded-sm p-1 max-w-sm mx-auto font-sans">
           <button
@@ -463,13 +463,13 @@ export default function BookGroundPage() {
         {activeTab === "book" ? (
           <>
             {/* Fixed Ground Venue Info */}
-            <div className="bg-[#0f0005] border border-gold/25 rounded-sm p-6 shadow-lg font-sans">
+            <div className="bg-[#0f0005] border border-gold/25 rounded-sm p-4 sm:p-6 shadow-lg font-sans">
               <div className="flex flex-col md:flex-row md:items-start md:justify-between gap-4">
                 <div className="space-y-2">
                   <div className="text-[10px] text-gold uppercase tracking-[1.5px] font-bold">
                     Ground Venue
                   </div>
-                  <h2 className="text-xl md:text-2xl text-white font-bold tracking-wide">
+                  <h2 className="text-lg sm:text-xl md:text-2xl text-white font-bold tracking-wide">
                     {ground.name}
                   </h2>
                   <p className="text-xs text-text-light flex items-start gap-2 leading-relaxed">
@@ -478,24 +478,29 @@ export default function BookGroundPage() {
                   </p>
                 </div>
 
-                <div className="flex flex-col sm:flex-row md:flex-col gap-2 text-xs shrink-0">
-                  <div className="bg-[#050001] border border-gold/15 px-3.5 py-2 rounded-sm flex items-center gap-2 text-text-light">
+                <div className="flex flex-col gap-2 text-xs shrink-0">
+                  <div className="bg-[#050001] border border-gold/15 px-3 sm:px-3.5 py-2 rounded-sm flex items-center gap-2 text-text-light">
                     <Clock size={13} className="text-gold shrink-0" />
                     <span>9:00 AM – 1:00 PM &amp; 2:00 PM – 5:30 PM</span>
                   </div>
-                  <div className="bg-[#050001] border border-gold/15 px-3.5 py-2 rounded-sm flex items-center gap-2 text-text-light">
+                  <a
+                    href={`tel:${ground.phone}`}
+                    className="bg-[#050001] border border-gold/15 hover:border-gold/40 px-3 sm:px-3.5 py-2 rounded-sm flex items-center gap-2 text-text-light transition-colors"
+                  >
                     <Phone size={13} className="text-gold shrink-0" />
-                    <span>Enquiries: {ground.phone}</span>
-                  </div>
-                  <div className="bg-gold/10 border border-gold/30 px-3.5 py-2 rounded-sm text-gold font-bold text-[11px] flex items-center justify-between gap-2">
+                    <span>
+                      Enquiries: <strong className="text-gold">{ground.phone}</strong>
+                    </span>
+                  </a>
+                  <div className="bg-gold/10 border border-gold/30 px-3 sm:px-3.5 py-2 rounded-sm text-gold font-bold text-[11px] flex flex-wrap sm:flex-nowrap items-center justify-between gap-1.5 sm:gap-2">
                     <span>Mon–Fri: ₹{(ground.weekdayRate || 3500).toLocaleString()}/slot</span>
-                    <span className="text-gold/40">|</span>
+                    <span className="text-gold/40 hidden sm:inline">|</span>
                     <span>Sat–Sun: ₹{(ground.weekendRate || 4000).toLocaleString()}/slot</span>
                   </div>
                 </div>
               </div>
 
-              <div className="flex flex-wrap gap-2 mt-4 pt-4 border-t border-white/5">
+              <div className="flex flex-wrap gap-1.5 sm:gap-2 mt-4 pt-4 border-t border-white/5">
                 {ground.facilities.map((facility) => (
                   <span
                     key={facility}
@@ -509,7 +514,7 @@ export default function BookGroundPage() {
 
             {/* Date Selector — Strictly 7 dates from today */}
             <div>
-              <div className="flex items-center justify-between mb-4">
+              <div className="flex items-center justify-between mb-3 sm:mb-4">
                 <h2 className="text-xs text-gold uppercase tracking-[1.5px] font-sans font-bold flex items-center gap-2">
                   <Calendar size={14} /> Select Date
                 </h2>
@@ -517,7 +522,7 @@ export default function BookGroundPage() {
                   Next 7 Days
                 </span>
               </div>
-              <div className="grid grid-cols-4 sm:grid-cols-7 gap-2">
+              <div className="flex overflow-x-auto snap-x snap-mandatory gap-2.5 pb-2 sm:pb-0 sm:grid sm:grid-cols-7 sm:gap-2 sm:overflow-visible">
                 {dates.map((d) => {
                   const fd = formatDateTile(d);
                   const isSelected = fd.full === selectedDate;
@@ -529,7 +534,7 @@ export default function BookGroundPage() {
                         setSelectedDate(fd.full);
                         setSelectedSlotIds([]);
                       }}
-                      className={`flex flex-col items-center px-2.5 py-3 rounded-sm border cursor-pointer transition-all duration-200 ${
+                      className={`min-w-[82px] sm:min-w-0 shrink-0 snap-start flex flex-col items-center px-2.5 py-3 rounded-sm border cursor-pointer transition-all duration-200 ${
                         isSelected
                           ? "bg-gold/15 border-gold text-gold"
                           : summary?.isFullyBooked
@@ -615,7 +620,7 @@ export default function BookGroundPage() {
                           key={slot.id}
                           onClick={() => !isDisabled && toggleSlot(slot.id)}
                           disabled={isDisabled}
-                          className={`relative p-5 rounded-sm border font-sans text-left cursor-pointer transition-all duration-200 ${
+                          className={`relative p-4 sm:p-5 rounded-sm border font-sans text-left cursor-pointer transition-all duration-200 ${
                             isSelected
                               ? "bg-gold/15 border-gold text-gold shadow-lg shadow-gold/10"
                               : isDisabled
@@ -624,11 +629,11 @@ export default function BookGroundPage() {
                           }`}
                         >
                           <div className="flex items-start justify-between gap-3">
-                            <div>
+                            <div className="min-w-0">
                               <span className="text-[10px] uppercase tracking-[1.5px] font-bold text-gold block">
                                 {slot.label}
                               </span>
-                              <span className="text-lg font-bold block mt-1 text-white">
+                              <span className="text-base sm:text-lg font-bold block mt-1 text-white">
                                 {slot.timeLabel}
                               </span>
                               <span className="text-[11px] text-text-muted block mt-1">
@@ -686,7 +691,7 @@ export default function BookGroundPage() {
 
                   {/* Next Available Slots & Dates Info (shown whenever a slot on selected date is booked or none left) */}
                   {(hasBookedSlots || allBookedOnSelectedDate || nextAvailable || upcomingAvailability.length > 0) && (
-                    <div className="mt-5 p-5 bg-[#0f0005] border border-gold/25 rounded-sm space-y-4 font-sans">
+                    <div className="mt-5 p-4 sm:p-5 bg-[#0f0005] border border-gold/25 rounded-sm space-y-4 font-sans">
                       <div className="flex items-start gap-3">
                         <Info size={16} className="text-gold shrink-0 mt-0.5" />
                         <div className="space-y-1">
@@ -705,7 +710,7 @@ export default function BookGroundPage() {
 
                       {nextAvailable ? (
                         <>
-                          <div className="bg-[#050001] border border-gold/15 p-3.5 rounded-sm flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                          <div className="bg-[#050001] border border-gold/15 p-3.5 rounded-sm flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
                             <span className="text-xs text-white">
                               Next available:{" "}
                               <span className="text-gold font-bold">
@@ -729,7 +734,7 @@ export default function BookGroundPage() {
                                   setSelectedSlotIds([nextAvailable.slotId]);
                                 }
                               }}
-                              className="text-[10px] text-maroon-dark bg-gold hover:bg-gold-light px-3 py-1.5 rounded-sm border-none cursor-pointer font-bold uppercase tracking-[1px] shrink-0 transition-colors"
+                              className="w-full sm:w-auto text-[10px] text-maroon-dark bg-gold hover:bg-gold-light px-3.5 py-2.5 sm:py-1.5 rounded-sm border-none cursor-pointer font-bold uppercase tracking-[1px] shrink-0 transition-colors"
                             >
                               Select Next Slot →
                             </button>
@@ -768,7 +773,7 @@ export default function BookGroundPage() {
                                             setSelectedDate(dayInfo.date);
                                             setSelectedSlotIds([availSlot.id]);
                                           }}
-                                          className="text-[10px] px-2.5 py-1 rounded-sm bg-gold/10 hover:bg-gold/25 border border-gold/30 text-gold font-bold cursor-pointer transition-colors"
+                                          className="text-[10px] px-3 py-2 sm:px-2.5 sm:py-1 rounded-sm bg-gold/10 hover:bg-gold/25 border border-gold/30 text-gold font-bold cursor-pointer transition-colors"
                                         >
                                           {availSlot.timeLabel}
                                         </button>
@@ -794,12 +799,12 @@ export default function BookGroundPage() {
 
             {/* Booking Summary & Form */}
             {selectedSlotObjects.length > 0 && (
-              <div className="bg-[#0f0005] border border-gold/20 p-6 rounded-sm space-y-5 shadow-lg animate-fade-in">
+              <div className="bg-[#0f0005] border border-gold/20 p-4 sm:p-6 rounded-sm space-y-5 shadow-lg animate-fade-in">
                 <h3 className="text-xs text-gold uppercase tracking-[1.5px] font-sans font-bold border-b border-gold/15 pb-3">
                   Booking Summary
                 </h3>
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 font-sans text-xs">
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4 font-sans text-xs">
                   <div>
                     <span className="text-text-muted block">Ground</span>
                     <span className="text-white font-bold">{ground.name}</span>
@@ -825,7 +830,7 @@ export default function BookGroundPage() {
                   </div>
                 </div>
 
-                <div className="flex items-center justify-between bg-[#050001] p-4 rounded-sm border border-gold/10">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 bg-[#050001] p-4 rounded-sm border border-gold/10">
                   <div>
                     <span className="text-xs text-text-muted font-sans block">Total Amount</span>
                     <span className="text-[10px] text-text-muted/80 font-sans">
@@ -846,10 +851,11 @@ export default function BookGroundPage() {
                     </label>
                     <input
                       type="text"
+                      autoComplete="name"
                       value={playerName}
                       onChange={(e) => setPlayerName(e.target.value)}
                       placeholder="Enter your full name"
-                      className="w-full bg-[#050001] border border-gold/20 rounded-sm py-2.5 px-3 text-xs text-white focus:outline-none focus:border-gold placeholder:text-text-muted/50"
+                      className="w-full bg-[#050001] border border-gold/20 rounded-sm py-3 sm:py-2.5 px-3 text-base sm:text-xs text-white focus:outline-none focus:border-gold placeholder:text-text-muted/50"
                     />
                   </div>
                   <div>
@@ -858,10 +864,12 @@ export default function BookGroundPage() {
                     </label>
                     <input
                       type="email"
+                      inputMode="email"
+                      autoComplete="email"
                       value={playerEmail}
                       onChange={(e) => setPlayerEmail(e.target.value)}
                       placeholder="For OTP confirmation"
-                      className="w-full bg-[#050001] border border-gold/20 rounded-sm py-2.5 px-3 text-xs text-white focus:outline-none focus:border-gold placeholder:text-text-muted/50"
+                      className="w-full bg-[#050001] border border-gold/20 rounded-sm py-3 sm:py-2.5 px-3 text-base sm:text-xs text-white focus:outline-none focus:border-gold placeholder:text-text-muted/50"
                     />
                   </div>
                   <div>
@@ -870,10 +878,12 @@ export default function BookGroundPage() {
                     </label>
                     <input
                       type="tel"
+                      inputMode="tel"
+                      autoComplete="tel"
                       value={playerPhone}
                       onChange={(e) => setPlayerPhone(e.target.value)}
                       placeholder="Enter phone number"
-                      className="w-full bg-[#050001] border border-gold/20 rounded-sm py-2.5 px-3 text-xs text-white focus:outline-none focus:border-gold placeholder:text-text-muted/50"
+                      className="w-full bg-[#050001] border border-gold/20 rounded-sm py-3 sm:py-2.5 px-3 text-base sm:text-xs text-white focus:outline-none focus:border-gold placeholder:text-text-muted/50"
                     />
                   </div>
                 </div>
@@ -886,7 +896,7 @@ export default function BookGroundPage() {
                     value={bookingNotes}
                     onChange={(e) => setBookingNotes(e.target.value)}
                     placeholder="e.g. Cricket match, weekend practice, club tournament, etc."
-                    className="w-full bg-[#050001] border border-gold/20 rounded-sm py-2.5 px-3 text-xs text-white focus:outline-none focus:border-gold placeholder:text-text-muted/50"
+                    className="w-full bg-[#050001] border border-gold/20 rounded-sm py-3 sm:py-2.5 px-3 text-base sm:text-xs text-white focus:outline-none focus:border-gold placeholder:text-text-muted/50"
                   />
                 </div>
 
@@ -901,7 +911,7 @@ export default function BookGroundPage() {
                     setOtp("");
                     setDevOtpHint(null);
                   }}
-                  className="btn-primary w-full py-4 tracking-[2px] text-sm"
+                  className="btn-primary w-full py-3.5 sm:py-4 min-h-[48px] tracking-[2px] text-xs sm:text-sm"
                 >
                   {totalPrice > 0
                     ? `Continue to Payment — ₹${totalPrice.toLocaleString()}`
@@ -922,16 +932,16 @@ export default function BookGroundPage() {
                 e.preventDefault();
                 void loadMyBookings(bookingLookupQuery);
               }}
-              className="bg-[#0f0005] border border-gold/15 p-5 rounded-sm font-sans flex flex-col sm:flex-row gap-3 items-stretch sm:items-center"
+              className="bg-[#0f0005] border border-gold/15 p-4 sm:p-5 rounded-sm font-sans flex flex-col sm:flex-row gap-3 items-stretch sm:items-center"
             >
               <input
                 type="text"
                 value={bookingLookupQuery}
                 onChange={(e) => setBookingLookupQuery(e.target.value)}
                 placeholder="Enter your name or email used for booking"
-                className="flex-1 bg-[#050001] border border-gold/20 rounded-sm py-2.5 px-3 text-xs text-white focus:outline-none focus:border-gold placeholder:text-text-muted/50"
+                className="flex-1 bg-[#050001] border border-gold/20 rounded-sm py-3 sm:py-2.5 px-3 text-base sm:text-xs text-white focus:outline-none focus:border-gold placeholder:text-text-muted/50"
               />
-              <button type="submit" className="btn-primary text-xs px-6 py-2.5 shrink-0">
+              <button type="submit" className="btn-primary text-xs px-6 py-3 sm:py-2.5 min-h-[44px] shrink-0">
                 Find Bookings
               </button>
             </form>
@@ -964,13 +974,13 @@ export default function BookGroundPage() {
               </div>
             ) : (
               myBookings.map((b) => (
-                <div key={b.id} className="bg-[#0f0005] border border-gold/15 p-5 rounded-sm font-sans">
-                  <div className="flex justify-between items-start">
+                <div key={b.id} className="bg-[#0f0005] border border-gold/15 p-4 sm:p-5 rounded-sm font-sans">
+                  <div className="flex flex-col sm:flex-row sm:justify-between sm:items-start gap-2">
                     <div>
                       <h4 className="text-sm text-white font-bold">
                         {b.groundName || ground.name}
                       </h4>
-                      <p className="text-[11px] text-text-muted mt-1">
+                      <p className="text-[11px] text-text-muted mt-1 leading-relaxed">
                         {parseLocalDate(b.bookingDate).toLocaleDateString("en-GB", {
                           weekday: "short",
                           day: "numeric",
@@ -981,7 +991,7 @@ export default function BookGroundPage() {
                         {b.timeLabel || formatTimeRange(b.startHour, b.endHour)} ({formatDuration(b.totalHours)})
                       </p>
                     </div>
-                    <div className="flex items-center gap-2">
+                    <div className="flex items-center gap-2 self-start">
                       <span
                         className={`text-[9px] px-2 py-1 rounded-sm font-bold uppercase tracking-[1px] border ${
                           b.status === "confirmed"
@@ -995,7 +1005,7 @@ export default function BookGroundPage() {
                       </span>
                     </div>
                   </div>
-                  <div className="flex justify-between items-center mt-3 pt-3 border-t border-white/5">
+                  <div className="flex flex-col sm:flex-row sm:justify-between sm:items-center gap-3 mt-3 pt-3 border-t border-white/5">
                     <div className="space-y-0.5">
                       <span className="text-gold font-bold text-sm block">
                         {b.totalPrice > 0 ? `₹${b.totalPrice.toLocaleString()}` : "Pay at Venue"}
@@ -1013,9 +1023,9 @@ export default function BookGroundPage() {
                     {b.status === "confirmed" && (
                       <button
                         onClick={() => cancelBooking(b.id)}
-                        className="text-[10px] text-red-400 hover:text-red-300 bg-transparent border border-red-500/20 px-3 py-1.5 rounded-sm cursor-pointer font-bold uppercase tracking-[1px] hover:bg-red-500/10 transition-colors"
+                        className="w-full sm:w-auto text-[10px] text-red-400 hover:text-red-300 bg-transparent border border-red-500/20 px-3 py-2 sm:py-1.5 rounded-sm cursor-pointer font-bold uppercase tracking-[1px] hover:bg-red-500/10 transition-colors"
                       >
-                        Cancel
+                        Cancel Booking
                       </button>
                     )}
                   </div>
@@ -1038,25 +1048,26 @@ export default function BookGroundPage() {
 
       {/* Confirmation & OTP Modal */}
       {showConfirmModal && (
-        <div className="fixed inset-0 z-[200] flex items-center justify-center bg-black/85 backdrop-blur-sm px-4">
-          <div className="bg-[#0f0005] border border-gold/30 rounded-sm p-6 w-full max-w-md shadow-2xl animate-fade-in relative">
+        <div className="fixed inset-0 z-[200] flex items-end sm:items-center justify-center bg-black/85 backdrop-blur-sm p-0 sm:p-4 overflow-y-auto">
+          <div className="bg-[#0f0005] border border-gold/30 rounded-t-xl sm:rounded-sm p-5 sm:p-6 w-full max-w-md max-h-[92vh] overflow-y-auto shadow-2xl animate-fade-in relative">
             <button
+              aria-label="Close modal"
               onClick={() => {
                 setShowConfirmModal(false);
                 setShowOtpInput(false);
                 setOtp("");
                 setDevOtpHint(null);
               }}
-              className="absolute top-4 right-4 text-text-muted hover:text-white"
+              className="absolute top-3 right-3 text-text-muted hover:text-white p-2 rounded-sm cursor-pointer"
             >
               <XCircle size={20} />
             </button>
 
-            <h3 className="text-base text-gold uppercase tracking-[1.5px] font-sans font-bold text-center mb-6">
+            <h3 className="text-base text-gold uppercase tracking-[1.5px] font-sans font-bold text-center mb-5 sm:mb-6 pt-1">
               {showOtpInput ? "Verify Booking" : "Confirm Details"}
             </h3>
 
-            <div className="space-y-3 font-sans text-xs bg-[#050001] p-5 rounded-sm border border-gold/10">
+            <div className="space-y-3 font-sans text-xs bg-[#050001] p-4 sm:p-5 rounded-sm border border-gold/10">
               <div className="flex justify-between gap-4">
                 <span className="text-text-muted shrink-0">Ground</span>
                 <span className="text-white font-bold text-right">{ground.name}</span>
@@ -1065,9 +1076,9 @@ export default function BookGroundPage() {
                 <span className="text-text-muted shrink-0">Location</span>
                 <span className="text-white text-right">{ground.location}</span>
               </div>
-              <div className="flex justify-between border-t border-white/5 pt-2">
-                <span className="text-text-muted">Date</span>
-                <span className="text-white font-bold">
+              <div className="flex justify-between gap-4 border-t border-white/5 pt-2">
+                <span className="text-text-muted shrink-0">Date</span>
+                <span className="text-white font-bold text-right">
                   {parseLocalDate(selectedDate).toLocaleDateString("en-GB", {
                     weekday: "short",
                     day: "numeric",
@@ -1079,13 +1090,13 @@ export default function BookGroundPage() {
                 <span className="text-text-muted shrink-0">Slot Timing</span>
                 <span className="text-white font-bold text-right">{selectedTimeSummary}</span>
               </div>
-              <div className="flex justify-between border-t border-white/5 pt-2">
-                <span className="text-text-muted">Booked By</span>
-                <span className="text-white font-bold">{playerName}</span>
+              <div className="flex justify-between gap-4 border-t border-white/5 pt-2">
+                <span className="text-text-muted shrink-0">Booked By</span>
+                <span className="text-white font-bold text-right break-words">{playerName}</span>
               </div>
-              <div className="flex justify-between border-t border-white/5 pt-2">
-                <span className="text-text-muted">Email</span>
-                <span className="text-white font-bold">{playerEmail}</span>
+              <div className="flex justify-between gap-4 border-t border-white/5 pt-2">
+                <span className="text-text-muted shrink-0">Email</span>
+                <span className="text-white font-bold text-right break-all">{playerEmail}</span>
               </div>
               <div className="flex justify-between border-t border-gold/15 pt-3 mt-2">
                 <span className="text-gold font-bold">
@@ -1098,7 +1109,7 @@ export default function BookGroundPage() {
             </div>
 
             {showOtpInput ? (
-              <div className="mt-6 animate-fade-in">
+              <div className="mt-5 sm:mt-6 animate-fade-in">
                 {devOtpHint && (
                   <div className="mb-4 p-3 rounded-sm bg-amber-500/10 border border-amber-500/30 text-[11px] font-sans space-y-1">
                     <div className="text-amber-300 font-bold">
@@ -1116,30 +1127,32 @@ export default function BookGroundPage() {
                 </label>
                 <input
                   type="text"
+                  inputMode="numeric"
+                  autoComplete="one-time-code"
                   maxLength={6}
                   value={otp}
                   onChange={(e) => setOtp(e.target.value.replace(/[^0-9]/g, ""))}
                   placeholder="• • • • • •"
-                  className="w-full bg-[#050001] border border-gold/30 rounded-sm py-4 px-4 text-center text-xl text-white font-bold tracking-[10px] focus:outline-none focus:border-gold"
+                  className="w-full bg-[#050001] border border-gold/30 rounded-sm py-3.5 sm:py-4 px-4 text-center text-xl text-white font-bold tracking-[6px] sm:tracking-[10px] focus:outline-none focus:border-gold"
                 />
-                <p className="text-[9px] text-text-muted font-sans text-center mt-3">
+                <p className="text-[10px] text-text-muted font-sans text-center mt-3 break-words">
                   OTP sent to <strong className="text-white">{playerEmail}</strong>.
                   <button
                     onClick={handleSendOtp}
                     disabled={isSendingOtp}
-                    className="text-gold hover:underline ml-1 cursor-pointer bg-transparent border-none"
+                    className="text-gold hover:underline ml-1 cursor-pointer bg-transparent border-none py-1"
                   >
                     Resend
                   </button>
                 </p>
               </div>
             ) : (
-              <p className="text-[9px] text-text-muted font-sans text-center mt-4 italic">
+              <p className="text-[10px] text-text-muted font-sans text-center mt-4 italic">
                 A One-Time Password will be sent to your email to verify this booking.
               </p>
             )}
 
-            <div className="flex gap-3 mt-6">
+            <div className="flex flex-col-reverse sm:flex-row gap-2.5 sm:gap-3 mt-5 sm:mt-6 pb-2 sm:pb-0">
               {!showOtpInput ? (
                 <>
                   <button
@@ -1147,14 +1160,14 @@ export default function BookGroundPage() {
                       setShowConfirmModal(false);
                       setDevOtpHint(null);
                     }}
-                    className="flex-1 btn-outline py-3 text-xs"
+                    className="flex-1 btn-outline py-3.5 sm:py-3 min-h-[46px] text-xs"
                   >
                     Edit Details
                   </button>
                   <button
                     onClick={handleSendOtp}
                     disabled={isSendingOtp}
-                    className="flex-1 btn-primary py-3 text-xs"
+                    className="flex-1 btn-primary py-3.5 sm:py-3 min-h-[46px] text-xs"
                   >
                     {isSendingOtp ? "Sending OTP..." : "Send OTP"}
                   </button>
@@ -1163,7 +1176,7 @@ export default function BookGroundPage() {
                 <button
                   onClick={handleVerifyAndBook}
                   disabled={isVerifyingOtp}
-                  className="w-full btn-primary py-3 text-xs"
+                  className="w-full btn-primary py-3.5 sm:py-3 min-h-[46px] text-xs"
                 >
                   {isVerifyingOtp ? "Verifying..." : "Verify & Continue to Payment"}
                 </button>

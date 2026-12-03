@@ -3,9 +3,10 @@
 import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { Users, Clock, CheckCircle, XCircle, LogOut, ArrowRight, ShieldCheck, Activity, Settings, Calendar, HelpCircle } from "lucide-react";
+import { Users, Clock, CheckCircle, XCircle, ArrowRight, ShieldCheck, Activity } from "lucide-react";
 import toast from "react-hot-toast";
 import { getPlayers, getCampRegistrations, getAuditLogs, getCurrentAdminSession, logoutAdmin, initMockDb } from "@/lib/db";
+import AdminNavbar from "@/components/admin/AdminNavbar";
 
 export default function AdminDashboard() {
   const router = useRouter();
@@ -74,89 +75,61 @@ export default function AdminDashboard() {
 
   return (
     <div className="min-h-screen bg-[#0a0003] text-white">
-      {/* Admin Nav Bar */}
-      <div className="bg-[#0f0005] border-b border-gold/15 px-5 md:px-10 py-4 flex items-center justify-between font-sans">
-        <div className="flex items-center gap-6">
-          <div className="flex items-center gap-2">
-            <div className="w-8 h-8 rounded-full bg-gold flex items-center justify-center text-maroon-dark text-xs font-bold font-serif">
-              K
-            </div>
-            <span className="text-xs uppercase tracking-[2px] font-bold text-gold">KDCA Admin</span>
-          </div>
-          <nav className="hidden xl:flex items-center gap-6 text-[11px] tracking-[1.5px] uppercase text-text-muted">
-            <Link href="/admin/dashboard" className="text-gold font-bold">Overview</Link>
-            <Link href="/admin/players" className="hover:text-white transition-colors">Players</Link>
-            <Link href="/admin/bookings" className="hover:text-white transition-colors">Bookings</Link>
-            <Link href="/admin/news" className="hover:text-white transition-colors">News Updates</Link>
-            <Link href="/admin/scanner" className="hover:text-white transition-colors">Scanner</Link>
-            <Link href="/admin/attendance" className="hover:text-white transition-colors">Attendance</Link>
-            {session.role === "superadmin" && (
-              <>
-                <Link href="/admin/audit" className="hover:text-white transition-colors text-red-400">Audit</Link>
-                <Link href="/admin/settings" className="hover:text-white transition-colors">Settings</Link>
-              </>
-            )}
-          </nav>
-        </div>
-        <div className="flex items-center gap-4 text-xs">
-          <span className="text-text-muted hidden md:inline">Logged in as: <span className="text-gold font-bold">{session.fullName}</span></span>
-          <button 
-            onClick={handleLogout}
-            className="text-[10px] tracking-[1.5px] uppercase font-bold text-red-400 flex items-center gap-1 bg-transparent border border-red-500/30 hover:bg-red-500/10 px-3 py-1.5 rounded-sm cursor-pointer transition-colors"
-          >
-            <LogOut size={12} /> Logout
-          </button>
-        </div>
-      </div>
+      <AdminNavbar active="overview" session={session} onLogout={handleLogout} />
 
       {/* Main Body */}
-      <div className="py-12 px-5 md:px-10 max-w-7xl mx-auto space-y-10 animate-fade-in">
+      <div className="py-6 sm:py-12 px-4 sm:px-5 md:px-10 max-w-7xl mx-auto space-y-6 sm:space-y-10 animate-fade-in">
         {/* Header Title */}
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-gold/15 pb-6">
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-gold/15 pb-5 sm:pb-6">
           <div>
             <div className="section-eyebrow !text-left !mb-1">KDCA Administration Panel</div>
-            <h1 className="text-3xl text-white font-normal uppercase tracking-[1px]">
+            <h1 className="text-2xl sm:text-3xl text-white font-normal uppercase tracking-[1px]">
               System <span className="text-gold">Overview</span>
             </h1>
           </div>
-          <div className="flex flex-wrap gap-2">
-            <Link href="/admin/news">
-              <button className="bg-gold/10 text-gold border border-gold/30 px-4 py-2.5 rounded-sm text-xs font-bold font-sans tracking-[1.5px] uppercase cursor-pointer hover:bg-gold/20 transition-colors">
-                Manage News
+          <div className="grid grid-cols-2 sm:flex sm:flex-wrap gap-2">
+            <Link href="/admin/bookings" className="col-span-2 sm:col-span-1">
+              <button className="w-full bg-gold text-maroon-dark px-4 py-2.5 rounded-sm text-xs font-bold font-sans tracking-[1.5px] uppercase cursor-pointer hover:bg-gold-light transition-colors border-none min-h-[42px]">
+                Bookings &amp; OTPs
               </button>
             </Link>
             <Link href="/admin/scanner">
-              <button className="bg-gold text-maroon-dark px-4 py-2.5 rounded-sm text-xs font-bold font-sans tracking-[1.5px] uppercase cursor-pointer hover:bg-gold-light transition-colors border-none">
-                Launch Scanner Pass
+              <button className="w-full bg-gold/10 text-gold border border-gold/30 px-3 sm:px-4 py-2.5 rounded-sm text-xs font-bold font-sans tracking-[1px] sm:tracking-[1.5px] uppercase cursor-pointer hover:bg-gold/20 transition-colors min-h-[42px]">
+                Scanner Pass
               </button>
             </Link>
             <Link href="/admin/players">
-              <button className="btn-outline px-4 py-2.5 text-xs">
-                Athletes Directory
+              <button className="w-full btn-outline px-3 sm:px-4 py-2.5 text-xs min-h-[42px]">
+                Players
+              </button>
+            </Link>
+            <Link href="/admin/news" className="col-span-2 sm:col-span-1">
+              <button className="w-full bg-gold/10 text-gold border border-gold/30 px-4 py-2.5 rounded-sm text-xs font-bold font-sans tracking-[1.5px] uppercase cursor-pointer hover:bg-gold/20 transition-colors min-h-[42px]">
+                Manage News
               </button>
             </Link>
           </div>
         </div>
 
         {/* Stats Grid */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-5">
           {[
-            { label: "Total registrations", value: stats.total, icon: <Users size={22} />, color: "text-gold", bg: "bg-gold/10" },
-            { label: "Pending audit checks", value: stats.pending, icon: <Clock size={22} />, color: "text-yellow-500", bg: "bg-yellow-500/10" },
-            { label: "Approved members", value: stats.approved, icon: <CheckCircle size={22} />, color: "text-green-500", bg: "bg-green-500/10" },
-            { label: "Rejected applications", value: stats.rejected, icon: <XCircle size={22} />, color: "text-red-500", bg: "bg-red-500/10" },
+            { label: "Total registrations", value: stats.total, icon: <Users size={20} />, color: "text-gold", bg: "bg-gold/10" },
+            { label: "Pending audit checks", value: stats.pending, icon: <Clock size={20} />, color: "text-yellow-500", bg: "bg-yellow-500/10" },
+            { label: "Approved members", value: stats.approved, icon: <CheckCircle size={20} />, color: "text-green-500", bg: "bg-green-500/10" },
+            { label: "Rejected applications", value: stats.rejected, icon: <XCircle size={20} />, color: "text-red-500", bg: "bg-red-500/10" },
           ].map((stat, i) => (
-            <div key={i} className="bg-[#0f0005] border border-gold/15 p-6 rounded-sm relative overflow-hidden shadow-md">
+            <div key={i} className="bg-[#0f0005] border border-gold/15 p-4 sm:p-6 rounded-sm relative overflow-hidden shadow-md">
               <div className="absolute top-0 right-0 w-20 h-20 bg-gold/5 blur-[35px] rounded-full pointer-events-none" />
-              <div className="flex items-center gap-4 mb-4">
-                <div className={`w-11 h-11 rounded-sm ${stat.bg} ${stat.color} flex items-center justify-center shrink-0 border border-gold/10`}>
+              <div className="flex items-center gap-3 sm:gap-4 mb-3 sm:mb-4">
+                <div className={`w-9 h-9 sm:w-11 sm:h-11 rounded-sm ${stat.bg} ${stat.color} flex items-center justify-center shrink-0 border border-gold/10`}>
                   {stat.icon}
                 </div>
-                <div className="text-[10px] tracking-[1.5px] text-text-muted font-sans uppercase leading-tight font-bold">
+                <div className="text-[10px] tracking-[1px] sm:tracking-[1.5px] text-text-muted font-sans uppercase leading-tight font-bold">
                   {stat.label}
                 </div>
               </div>
-              <div className="text-3xl text-white font-normal font-sans">{stat.value}</div>
+              <div className="text-2xl sm:text-3xl text-white font-normal font-sans">{stat.value}</div>
             </div>
           ))}
         </div>
@@ -225,9 +198,9 @@ export default function AdminDashboard() {
                       }`} />
                       <span className="text-white font-bold">{audit.notes}</span>
                     </div>
-                    <div className="text-[10px] text-text-muted flex flex-wrap gap-x-3">
-                      <span>Actor: <span className="text-gold">{audit.adminEmail}</span></span>
-                      <span>Target: <span className="font-mono text-white">{audit.targetId}</span></span>
+                    <div className="text-[10px] text-text-muted flex flex-wrap gap-x-3 gap-y-1">
+                      <span>Actor: <span className="text-gold break-all">{audit.adminEmail}</span></span>
+                      <span>Target: <span className="font-mono text-white break-all">{audit.targetId}</span></span>
                       <span>IP: <span className="font-mono text-white">{audit.ipAddress}</span></span>
                     </div>
                   </div>

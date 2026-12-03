@@ -2,9 +2,7 @@
 
 import { useState, useEffect, useCallback } from "react";
 import { useRouter } from "next/navigation";
-import Link from "next/link";
 import {
-  LogOut,
   DollarSign,
   Calendar,
   Settings,
@@ -17,6 +15,7 @@ import {
   Phone,
 } from "lucide-react";
 import toast from "react-hot-toast";
+import AdminNavbar from "@/components/admin/AdminNavbar";
 import { AdminSession, getCurrentAdminSession, logoutAdmin } from "@/lib/db";
 import {
   AdminBookingOtp,
@@ -24,6 +23,19 @@ import {
   formatTimeRange,
   parseLocalDate,
 } from "@/lib/groundConfig";
+
+function getBookingStatusBadgeClass(status: string): string {
+  if (status === "confirmed") return "bg-green-500/10 text-green-400 border-green-500/20";
+  if (status === "cancelled") return "bg-red-500/10 text-red-400 border-red-500/20";
+  return "bg-gold/10 text-gold border-gold/20";
+}
+
+function getPaymentSelectClass(paymentStatus: string): string {
+  if (paymentStatus === "paid") return "text-green-400 border-green-500/20";
+  if (paymentStatus === "partial") return "text-amber-300 border-amber-500/30";
+  if (paymentStatus === "refunded") return "text-yellow-400 border-yellow-500/20";
+  return "text-text-muted border-white/10";
+}
 
 interface Booking {
   id: string;
@@ -319,128 +331,90 @@ export default function AdminBookingsPage() {
 
   return (
     <div className="min-h-screen bg-[#0a0003] text-white">
-      {/* Admin Nav */}
-      <div className="bg-[#0f0005] border-b border-gold/15 px-5 md:px-10 py-4 flex items-center justify-between font-sans">
-        <div className="flex items-center gap-6">
-          <div className="flex items-center gap-2">
-            <div className="w-8 h-8 rounded-full bg-gold flex items-center justify-center text-maroon-dark text-xs font-bold">
-              K
-            </div>
-            <span className="text-xs uppercase tracking-[2px] font-bold text-gold">KDCA Admin</span>
-          </div>
-          <nav className="hidden lg:flex items-center gap-6 text-[11px] tracking-[1.5px] uppercase text-text-muted">
-            <Link href="/admin/dashboard" className="hover:text-white transition-colors">
-              Overview
-            </Link>
-            <Link href="/admin/players" className="hover:text-white transition-colors">
-              Players
-            </Link>
-            <Link href="/admin/bookings" className="text-gold font-bold">
-              Ground Bookings
-            </Link>
-            <Link href="/admin/scanner" className="hover:text-white transition-colors">
-              Scanner
-            </Link>
-            <Link href="/admin/attendance" className="hover:text-white transition-colors">
-              Attendance
-            </Link>
-          </nav>
-        </div>
-        <div className="flex items-center gap-4 text-xs">
-          <span className="text-text-muted hidden md:inline">
-            Logged in as: <span className="text-gold font-bold">{session.fullName}</span>
-          </span>
-          <button
-            onClick={handleLogout}
-            className="text-[10px] tracking-[1.5px] uppercase font-bold text-red-400 flex items-center gap-1 bg-transparent border border-red-500/30 hover:bg-red-500/10 px-3 py-1.5 rounded-sm cursor-pointer transition-colors"
-          >
-            <LogOut size={12} /> Logout
-          </button>
-        </div>
-      </div>
+      <AdminNavbar active="bookings" session={session} onLogout={handleLogout} />
 
-      <div className="py-10 px-5 md:px-10 max-w-7xl mx-auto space-y-8 animate-fade-in">
+      <div className="py-6 sm:py-10 px-4 sm:px-5 md:px-10 max-w-7xl mx-auto space-y-6 sm:space-y-8 animate-fade-in">
         {/* Header */}
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-gold/15 pb-6">
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-gold/15 pb-5 sm:pb-6">
           <div>
             <div className="section-eyebrow !text-left !mb-1">Facility Management</div>
-            <h1 className="text-3xl text-white font-normal uppercase tracking-[1px]">
+            <h1 className="text-2xl sm:text-3xl text-white font-normal uppercase tracking-[1px]">
               Ground <span className="text-gold">Bookings</span>
             </h1>
           </div>
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2 w-full md:w-auto">
             <button
               onClick={() => {
                 void fetchBookings();
                 void fetchAdminOtps();
               }}
-              className="px-4 py-2.5 rounded-sm text-xs font-bold font-sans tracking-[1.5px] uppercase cursor-pointer transition-colors border bg-transparent text-white border-white/15 hover:border-gold/40"
+              className="flex-1 md:flex-initial px-4 py-2.5 min-h-[42px] rounded-sm text-xs font-bold font-sans tracking-[1px] sm:tracking-[1.5px] uppercase cursor-pointer transition-colors border bg-transparent text-white border-white/15 hover:border-gold/40 flex items-center justify-center gap-1.5"
             >
-              <RefreshCw size={14} className="inline mr-1.5" />
+              <RefreshCw size={14} />
               Refresh
             </button>
             <button
               onClick={() => setShowSettings(!showSettings)}
-              className={`px-4 py-2.5 rounded-sm text-xs font-bold font-sans tracking-[1.5px] uppercase cursor-pointer transition-colors border ${
+              className={`flex-1 md:flex-initial px-4 py-2.5 min-h-[42px] rounded-sm text-xs font-bold font-sans tracking-[1px] sm:tracking-[1.5px] uppercase cursor-pointer transition-colors border flex items-center justify-center gap-1.5 ${
                 showSettings
                   ? "bg-gold text-maroon-dark border-gold"
                   : "bg-transparent text-gold border-gold/30 hover:bg-gold/10"
               }`}
             >
-              <Settings size={14} className="inline mr-1.5" />
+              <Settings size={14} />
               Ground Settings
             </button>
           </div>
         </div>
 
         {/* Stats Grid */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-5">
           {[
             {
               label: "Today's Bookings",
               value: stats.todayBookings,
-              icon: <Calendar size={22} />,
+              icon: <Calendar size={20} />,
               color: "text-gold",
               bg: "bg-gold/10",
             },
             {
               label: "This Week Revenue",
               value: `₹${stats.weekRevenue.toLocaleString()}`,
-              icon: <DollarSign size={22} />,
+              icon: <DollarSign size={20} />,
               color: "text-green-500",
               bg: "bg-green-500/10",
             },
             {
               label: "Total Revenue",
               value: `₹${stats.totalRevenue.toLocaleString()}`,
-              icon: <CreditCard size={22} />,
+              icon: <CreditCard size={20} />,
               color: "text-blue-400",
               bg: "bg-blue-400/10",
             },
             {
               label: "Total Bookings",
               value: stats.totalBookings,
-              icon: <Activity size={22} />,
+              icon: <Activity size={20} />,
               color: "text-gold",
               bg: "bg-gold/10",
             },
           ].map((stat, i) => (
             <div
               key={i}
-              className="bg-[#0f0005] border border-gold/15 p-6 rounded-sm relative overflow-hidden"
+              className="bg-[#0f0005] border border-gold/15 p-4 sm:p-6 rounded-sm relative overflow-hidden"
             >
               <div className="absolute top-0 right-0 w-20 h-20 bg-gold/5 blur-[35px] rounded-full pointer-events-none" />
-              <div className="flex items-center gap-4 mb-4">
+              <div className="flex items-center gap-3 sm:gap-4 mb-3 sm:mb-4">
                 <div
-                  className={`w-11 h-11 rounded-sm ${stat.bg} ${stat.color} flex items-center justify-center shrink-0 border border-gold/10`}
+                  className={`w-9 h-9 sm:w-11 sm:h-11 rounded-sm ${stat.bg} ${stat.color} flex items-center justify-center shrink-0 border border-gold/10`}
                 >
                   {stat.icon}
                 </div>
-                <div className="text-[10px] tracking-[1.5px] text-text-muted font-sans uppercase font-bold">
+                <div className="text-[10px] tracking-[1px] sm:tracking-[1.5px] text-text-muted font-sans uppercase font-bold leading-tight">
                   {stat.label}
                 </div>
               </div>
-              <div className="text-3xl text-white font-normal font-sans">{stat.value}</div>
+              <div className="text-2xl sm:text-3xl text-white font-normal font-sans">{stat.value}</div>
             </div>
           ))}
         </div>
@@ -497,31 +471,33 @@ export default function AdminBookingsPage() {
                       <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                         <input
                           type="number"
+                          inputMode="numeric"
                           value={editWeekdayRate}
                           onChange={(e) => setEditWeekdayRate(e.target.value)}
                           placeholder="Weekday ₹"
-                          className="bg-[#0a0003] border border-gold/20 rounded-sm px-2 py-1.5 text-xs text-white focus:outline-none focus:border-gold"
+                          className="bg-[#0a0003] border border-gold/20 rounded-sm px-2.5 py-2 sm:py-1.5 text-base sm:text-xs text-white focus:outline-none focus:border-gold"
                         />
                         <input
                           type="number"
+                          inputMode="numeric"
                           value={editWeekendRate}
                           onChange={(e) => setEditWeekendRate(e.target.value)}
                           placeholder="Weekend ₹"
-                          className="bg-[#0a0003] border border-gold/20 rounded-sm px-2 py-1.5 text-xs text-white focus:outline-none focus:border-gold"
+                          className="bg-[#0a0003] border border-gold/20 rounded-sm px-2.5 py-2 sm:py-1.5 text-base sm:text-xs text-white focus:outline-none focus:border-gold"
                         />
                         <input
                           type="text"
                           value={editOpen}
                           onChange={(e) => setEditOpen(e.target.value)}
                           placeholder="Open"
-                          className="bg-[#0a0003] border border-gold/20 rounded-sm px-2 py-1.5 text-xs text-white focus:outline-none focus:border-gold"
+                          className="bg-[#0a0003] border border-gold/20 rounded-sm px-2.5 py-2 sm:py-1.5 text-base sm:text-xs text-white focus:outline-none focus:border-gold"
                         />
                         <input
                           type="text"
                           value={editClose}
                           onChange={(e) => setEditClose(e.target.value)}
                           placeholder="Close"
-                          className="bg-[#0a0003] border border-gold/20 rounded-sm px-2 py-1.5 text-xs text-white focus:outline-none focus:border-gold"
+                          className="bg-[#0a0003] border border-gold/20 rounded-sm px-2.5 py-2 sm:py-1.5 text-base sm:text-xs text-white focus:outline-none focus:border-gold"
                         />
                       </div>
                       <div className="flex gap-2">
@@ -561,13 +537,14 @@ export default function AdminBookingsPage() {
         )}
 
         {/* Booking Confirmation OTP Manager */}
-        <div className="bg-[#0f0005] border border-gold/25 rounded-sm p-6 space-y-6 font-sans">
+        <div className="bg-[#0f0005] border border-gold/25 rounded-sm p-4 sm:p-6 space-y-5 sm:space-y-6 font-sans">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-gold/15 pb-4">
             <div>
               <h3 className="text-xs text-gold uppercase tracking-[1.5px] font-bold flex items-center gap-2">
-                <KeyRound size={15} /> Booking Confirmation OTPs (Phone Support: 9848662125)
+                <KeyRound size={15} className="shrink-0" />
+                <span>Booking Confirmation OTPs (Phone: 9848662125)</span>
               </h3>
-              <p className="text-[11px] text-text-muted mt-1">
+              <p className="text-[11px] text-text-muted mt-1 leading-relaxed">
                 Generate 6-digit OTPs for players calling 9848662125 to confirm their booking on the
                 payments page.
               </p>
@@ -586,8 +563,8 @@ export default function AdminBookingsPage() {
                     key={req.checkoutId}
                     className="bg-[#050001] border border-gold/20 rounded-sm p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
                   >
-                    <div className="space-y-1 text-xs">
-                      <div className="text-white font-bold">{req.playerName}</div>
+                    <div className="space-y-1 text-xs min-w-0">
+                      <div className="text-white font-bold break-words">{req.playerName}</div>
                       <div className="text-[11px] text-text-muted">
                         {parseLocalDate(req.bookingDate).toLocaleDateString("en-GB", {
                           weekday: "short",
@@ -600,11 +577,14 @@ export default function AdminBookingsPage() {
                         </span>
                       </div>
                       <div className="text-[10px] text-text-muted flex flex-wrap gap-3">
-                        <span>{req.playerEmail}</span>
+                        <span className="break-all">{req.playerEmail}</span>
                         {req.playerPhone && (
-                          <span className="inline-flex items-center gap-1">
-                            <Phone size={10} className="text-gold" /> {req.playerPhone}
-                          </span>
+                          <a
+                            href={`tel:${req.playerPhone}`}
+                            className="inline-flex items-center gap-1 text-gold hover:underline"
+                          >
+                            <Phone size={10} /> {req.playerPhone}
+                          </a>
                         )}
                       </div>
                     </div>
@@ -612,7 +592,7 @@ export default function AdminBookingsPage() {
                       type="button"
                       disabled={isGeneratingOtp}
                       onClick={() => handleGenerateOtp(req)}
-                      className="btn-primary text-[10px] px-3.5 py-2 shrink-0"
+                      className="btn-primary w-full sm:w-auto text-[10px] px-3.5 py-2.5 sm:py-2 min-h-[40px] shrink-0"
                     >
                       Generate OTP
                     </button>
@@ -627,33 +607,34 @@ export default function AdminBookingsPage() {
             <div className="text-[10px] text-gold uppercase tracking-[1px] font-bold flex items-center gap-1.5">
               <ShieldCheck size={12} /> Generate New Booking OTP (Any Caller)
             </div>
-            <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
               <input
                 type="text"
                 value={otpCallerName}
                 onChange={(e) => setOtpCallerName(e.target.value)}
                 placeholder="Caller name (optional)"
-                className="bg-[#0a0003] border border-gold/20 rounded-sm px-3 py-2 text-xs text-white focus:outline-none focus:border-gold placeholder:text-text-muted/50"
+                className="bg-[#0a0003] border border-gold/20 rounded-sm px-3 py-2.5 sm:py-2 text-base sm:text-xs text-white focus:outline-none focus:border-gold placeholder:text-text-muted/50"
               />
               <input
                 type="tel"
+                inputMode="tel"
                 value={otpCallerPhone}
                 onChange={(e) => setOtpCallerPhone(e.target.value)}
                 placeholder="Caller phone (optional)"
-                className="bg-[#0a0003] border border-gold/20 rounded-sm px-3 py-2 text-xs text-white focus:outline-none focus:border-gold placeholder:text-text-muted/50"
+                className="bg-[#0a0003] border border-gold/20 rounded-sm px-3 py-2.5 sm:py-2 text-base sm:text-xs text-white focus:outline-none focus:border-gold placeholder:text-text-muted/50"
               />
               <input
                 type="text"
                 value={otpNotes}
                 onChange={(e) => setOtpNotes(e.target.value)}
                 placeholder="Notes (optional)"
-                className="bg-[#0a0003] border border-gold/20 rounded-sm px-3 py-2 text-xs text-white focus:outline-none focus:border-gold placeholder:text-text-muted/50"
+                className="bg-[#0a0003] border border-gold/20 rounded-sm px-3 py-2.5 sm:py-2 text-base sm:text-xs text-white focus:outline-none focus:border-gold placeholder:text-text-muted/50"
               />
               <button
                 type="button"
                 disabled={isGeneratingOtp}
                 onClick={() => handleGenerateOtp()}
-                className="btn-primary text-xs px-4 py-2"
+                className="btn-primary text-xs px-4 py-2.5 sm:py-2 min-h-[44px] sm:min-h-0"
               >
                 {isGeneratingOtp ? "Generating..." : "+ Generate 6-Digit OTP"}
               </button>
@@ -689,7 +670,7 @@ export default function AdminBookingsPage() {
                             type="button"
                             onClick={() => copyOtpCode(o.code)}
                             title="Copy OTP"
-                            className="text-text-muted hover:text-gold bg-transparent border-none cursor-pointer p-1"
+                            className="text-text-muted hover:text-gold bg-transparent border border-white/10 rounded-sm cursor-pointer p-2"
                           >
                             <Copy size={13} />
                           </button>
@@ -707,7 +688,7 @@ export default function AdminBookingsPage() {
                         </span>
                       </div>
 
-                      <div className="text-[11px] text-white font-bold">
+                      <div className="text-[11px] text-white font-bold break-words">
                         {o.playerName || "General Caller OTP"}
                         {o.playerPhone ? (
                           <span className="text-text-muted font-normal ml-1.5">
@@ -741,7 +722,7 @@ export default function AdminBookingsPage() {
                           <button
                             type="button"
                             onClick={() => handleRevokeOtp(o.id)}
-                            className="text-red-400 hover:text-red-300 bg-transparent border-none cursor-pointer font-bold uppercase text-[9px]"
+                            className="text-red-400 hover:text-red-300 bg-transparent border border-red-500/20 px-2.5 py-1 rounded-sm cursor-pointer font-bold uppercase text-[9px]"
                           >
                             Revoke
                           </button>
@@ -756,8 +737,8 @@ export default function AdminBookingsPage() {
         </div>
 
         {/* Filters */}
-        <div className="bg-[#0f0005] border border-gold/15 rounded-sm p-5 font-sans">
-          <div className="flex flex-wrap gap-3 items-end">
+        <div className="bg-[#0f0005] border border-gold/15 rounded-sm p-4 sm:p-5 font-sans">
+          <div className="grid grid-cols-2 lg:flex lg:flex-wrap gap-3 items-end">
             <div>
               <label className="text-[9px] text-text-muted uppercase tracking-[1px] mb-1 block">
                 Ground
@@ -765,7 +746,7 @@ export default function AdminBookingsPage() {
               <select
                 value={filterGround}
                 onChange={(e) => setFilterGround(e.target.value)}
-                className="bg-[#050001] border border-gold/20 rounded-sm px-3 py-2 text-xs text-white focus:outline-none focus:border-gold min-w-[120px]"
+                className="w-full lg:w-auto bg-[#050001] border border-gold/20 rounded-sm px-3 py-2.5 sm:py-2 text-base sm:text-xs text-white focus:outline-none focus:border-gold lg:min-w-[120px]"
               >
                 <option value="">All Grounds</option>
                 {grounds.map((g) => (
@@ -782,7 +763,7 @@ export default function AdminBookingsPage() {
               <select
                 value={filterStatus}
                 onChange={(e) => setFilterStatus(e.target.value)}
-                className="bg-[#050001] border border-gold/20 rounded-sm px-3 py-2 text-xs text-white focus:outline-none focus:border-gold min-w-[120px]"
+                className="w-full lg:w-auto bg-[#050001] border border-gold/20 rounded-sm px-3 py-2.5 sm:py-2 text-base sm:text-xs text-white focus:outline-none focus:border-gold lg:min-w-[120px]"
               >
                 <option value="">All Status</option>
                 <option value="confirmed">Confirmed</option>
@@ -798,7 +779,7 @@ export default function AdminBookingsPage() {
                 type="date"
                 value={filterDateFrom}
                 onChange={(e) => setFilterDateFrom(e.target.value)}
-                className="bg-[#050001] border border-gold/20 rounded-sm px-3 py-2 text-xs text-white focus:outline-none focus:border-gold"
+                className="w-full lg:w-auto bg-[#050001] border border-gold/20 rounded-sm px-3 py-2.5 sm:py-2 text-base sm:text-xs text-white focus:outline-none focus:border-gold"
               />
             </div>
             <div>
@@ -809,7 +790,7 @@ export default function AdminBookingsPage() {
                 type="date"
                 value={filterDateTo}
                 onChange={(e) => setFilterDateTo(e.target.value)}
-                className="bg-[#050001] border border-gold/20 rounded-sm px-3 py-2 text-xs text-white focus:outline-none focus:border-gold"
+                className="w-full lg:w-auto bg-[#050001] border border-gold/20 rounded-sm px-3 py-2.5 sm:py-2 text-base sm:text-xs text-white focus:outline-none focus:border-gold"
               />
             </div>
             <button
@@ -819,23 +800,23 @@ export default function AdminBookingsPage() {
                 setFilterDateFrom("");
                 setFilterDateTo("");
               }}
-              className="text-[10px] text-text-muted hover:text-white bg-transparent border border-white/10 px-3 py-2 rounded-sm cursor-pointer font-bold uppercase tracking-[1px] transition-colors"
+              className="col-span-2 lg:col-span-1 text-[10px] text-text-muted hover:text-white bg-transparent border border-white/10 px-3 py-2.5 sm:py-2 rounded-sm cursor-pointer font-bold uppercase tracking-[1px] transition-colors min-h-[40px] sm:min-h-0"
             >
-              Clear
+              Clear Filters
             </button>
           </div>
         </div>
 
-        {/* Bookings Table */}
+        {/* Bookings Table & Mobile Cards */}
         <div className="bg-[#0f0005] border border-gold/15 rounded-sm overflow-hidden">
-          <div className="border-b border-gold/15 p-5">
+          <div className="border-b border-gold/15 p-4 sm:p-5">
             <h3 className="text-xs text-gold uppercase tracking-[1.5px] font-sans font-bold flex items-center gap-2">
               <Activity size={14} /> All Bookings ({bookings.length})
             </h3>
           </div>
 
           {isLoading ? (
-            <div className="p-5 space-y-3">
+            <div className="p-4 sm:p-5 space-y-3">
               {Array.from({ length: 5 }).map((_, i) => (
                 <div key={i} className="skeleton h-16 rounded-sm" />
               ))}
@@ -845,124 +826,202 @@ export default function AdminBookingsPage() {
               <p className="text-xs text-text-muted">No bookings found matching your filters.</p>
             </div>
           ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full font-sans text-xs">
-                <thead>
-                  <tr className="border-b border-gold/10 text-left">
-                    <th className="px-5 py-3 text-[10px] text-text-muted uppercase tracking-[1px] font-bold">
-                      Date
-                    </th>
-                    <th className="px-5 py-3 text-[10px] text-text-muted uppercase tracking-[1px] font-bold">
-                      Time
-                    </th>
-                    <th className="px-5 py-3 text-[10px] text-text-muted uppercase tracking-[1px] font-bold">
-                      Ground
-                    </th>
-                    <th className="px-5 py-3 text-[10px] text-text-muted uppercase tracking-[1px] font-bold">
-                      Player
-                    </th>
-                    <th className="px-5 py-3 text-[10px] text-text-muted uppercase tracking-[1px] font-bold">
-                      Phone
-                    </th>
-                    <th className="px-5 py-3 text-[10px] text-text-muted uppercase tracking-[1px] font-bold">
-                      Amount / Paid
-                    </th>
-                    <th className="px-5 py-3 text-[10px] text-text-muted uppercase tracking-[1px] font-bold">
-                      Status
-                    </th>
-                    <th className="px-5 py-3 text-[10px] text-text-muted uppercase tracking-[1px] font-bold">
-                      Payment
-                    </th>
-                    <th className="px-5 py-3 text-[10px] text-text-muted uppercase tracking-[1px] font-bold">
-                      Actions
-                    </th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {bookings.map((b) => {
-                    const paid =
-                      b.paidAmount ?? (b.paymentStatus === "paid" ? b.totalPrice : 0);
-                    const due =
-                      b.balanceDue ?? Math.max(0, b.totalPrice - paid);
-                    return (
-                      <tr
-                        key={b.id}
-                        className="border-b border-white/5 hover:bg-gold/5 transition-colors"
-                      >
-                        <td className="px-5 py-3.5 text-white">
-                          {parseLocalDate(b.bookingDate).toLocaleDateString("en-GB", {
-                            day: "2-digit",
-                            month: "short",
-                          })}
-                        </td>
-                        <td className="px-5 py-3.5 text-white font-mono">
-                          {b.timeLabel || formatTimeRange(b.startHour, b.endHour)}
-                        </td>
-                        <td className="px-5 py-3.5 text-white font-bold">{b.groundName}</td>
-                        <td className="px-5 py-3.5 text-white">{b.playerName}</td>
-                        <td className="px-5 py-3.5 text-text-muted">{b.playerPhone || "—"}</td>
-                        <td className="px-5 py-3.5">
-                          <div className="text-gold font-bold">
+            <>
+              {/* Mobile Card View */}
+              <div className="md:hidden divide-y divide-white/10 font-sans">
+                {bookings.map((b) => {
+                  const paid =
+                    b.paidAmount ?? (b.paymentStatus === "paid" ? b.totalPrice : 0);
+                  const due =
+                    b.balanceDue ?? Math.max(0, b.totalPrice - paid);
+                  return (
+                    <div key={b.id} className="p-4 space-y-3 text-xs">
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="min-w-0">
+                          <div className="text-sm text-white font-bold break-words">
+                            {b.playerName}
+                          </div>
+                          <div className="text-[11px] text-gold font-mono mt-0.5">
+                            {parseLocalDate(b.bookingDate).toLocaleDateString("en-GB", {
+                              day: "2-digit",
+                              month: "short",
+                            })}{" "}
+                            · {b.timeLabel || formatTimeRange(b.startHour, b.endHour)}
+                          </div>
+                          <div className="text-[11px] text-text-muted mt-0.5">
+                            {b.groundName}
+                          </div>
+                        </div>
+                        <span
+                          className={`text-[9px] px-2 py-1 rounded-sm font-bold uppercase border shrink-0 ${getBookingStatusBadgeClass(
+                            b.status
+                          )}`}
+                        >
+                          {b.status}
+                        </span>
+                      </div>
+
+                      <div className="bg-[#050001] border border-white/5 rounded-sm p-3 flex items-center justify-between gap-3">
+                        <div>
+                          <div className="text-gold font-bold text-sm">
                             ₹{b.totalPrice.toLocaleString()}
                           </div>
-                          <div className="text-[10px] text-text-muted">
+                          <div className="text-[10px] text-text-muted mt-0.5">
                             Paid ₹{paid.toLocaleString()} · Due ₹{due.toLocaleString()}
                             {b.paymentMethod ? ` (${b.paymentMethod})` : ""}
                           </div>
-                        </td>
-                        <td className="px-5 py-3.5">
-                          <span
-                            className={`text-[9px] px-2 py-0.5 rounded-sm font-bold uppercase border ${
-                              b.status === "confirmed"
-                                ? "bg-green-500/10 text-green-400 border-green-500/20"
-                                : b.status === "cancelled"
-                                  ? "bg-red-500/10 text-red-400 border-red-500/20"
-                                  : "bg-gold/10 text-gold border-gold/20"
-                            }`}
+                        </div>
+                        {b.playerPhone && (
+                          <a
+                            href={`tel:${b.playerPhone}`}
+                            className="inline-flex items-center gap-1 text-[11px] text-gold border border-gold/25 px-2.5 py-1.5 rounded-sm shrink-0"
                           >
-                            {b.status}
-                          </span>
-                        </td>
-                        <td className="px-5 py-3.5">
-                          {b.status !== "cancelled" ? (
-                            <select
-                              value={b.paymentStatus}
-                              onChange={(e) => updatePayment(b.id, e.target.value)}
-                              className={`text-[9px] px-2 py-1 rounded-sm font-bold uppercase border cursor-pointer bg-[#050001] focus:outline-none ${
-                                b.paymentStatus === "paid"
-                                  ? "text-green-400 border-green-500/20"
-                                  : b.paymentStatus === "partial"
-                                    ? "text-amber-300 border-amber-500/30"
-                                    : b.paymentStatus === "refunded"
-                                      ? "text-yellow-400 border-yellow-500/20"
-                                      : "text-text-muted border-white/10"
-                              }`}
+                            <Phone size={11} /> {b.playerPhone}
+                          </a>
+                        )}
+                      </div>
+
+                      <div className="flex items-center gap-2 pt-1">
+                        {b.status !== "cancelled" ? (
+                          <select
+                            value={b.paymentStatus}
+                            onChange={(e) => updatePayment(b.id, e.target.value)}
+                            className={`flex-1 text-xs px-3 py-2 min-h-[40px] rounded-sm font-bold uppercase border cursor-pointer bg-[#050001] focus:outline-none ${getPaymentSelectClass(
+                              b.paymentStatus
+                            )}`}
+                          >
+                            <option value="pending">Payment: Pending</option>
+                            <option value="partial">Payment: Partial</option>
+                            <option value="paid">Payment: Paid</option>
+                            <option value="refunded">Payment: Refunded</option>
+                          </select>
+                        ) : (
+                          <span className="text-[10px] text-text-muted flex-1">Cancelled</span>
+                        )}
+                        {b.status === "confirmed" && (
+                          <button
+                            onClick={() => cancelBooking(b.id)}
+                            className="text-[10px] text-red-400 hover:text-red-300 bg-transparent border border-red-500/20 px-3 py-2 min-h-[40px] rounded-sm cursor-pointer font-bold uppercase tracking-[1px] hover:bg-red-500/10 transition-colors shrink-0"
+                          >
+                            Cancel
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+
+              {/* Desktop Table View */}
+              <div className="hidden md:block overflow-x-auto">
+                <table className="w-full font-sans text-xs">
+                  <thead>
+                    <tr className="border-b border-gold/10 text-left">
+                      <th className="px-5 py-3 text-[10px] text-text-muted uppercase tracking-[1px] font-bold">
+                        Date
+                      </th>
+                      <th className="px-5 py-3 text-[10px] text-text-muted uppercase tracking-[1px] font-bold">
+                        Time
+                      </th>
+                      <th className="px-5 py-3 text-[10px] text-text-muted uppercase tracking-[1px] font-bold">
+                        Ground
+                      </th>
+                      <th className="px-5 py-3 text-[10px] text-text-muted uppercase tracking-[1px] font-bold">
+                        Player
+                      </th>
+                      <th className="px-5 py-3 text-[10px] text-text-muted uppercase tracking-[1px] font-bold">
+                        Phone
+                      </th>
+                      <th className="px-5 py-3 text-[10px] text-text-muted uppercase tracking-[1px] font-bold">
+                        Amount / Paid
+                      </th>
+                      <th className="px-5 py-3 text-[10px] text-text-muted uppercase tracking-[1px] font-bold">
+                        Status
+                      </th>
+                      <th className="px-5 py-3 text-[10px] text-text-muted uppercase tracking-[1px] font-bold">
+                        Payment
+                      </th>
+                      <th className="px-5 py-3 text-[10px] text-text-muted uppercase tracking-[1px] font-bold">
+                        Actions
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {bookings.map((b) => {
+                      const paid =
+                        b.paidAmount ?? (b.paymentStatus === "paid" ? b.totalPrice : 0);
+                      const due =
+                        b.balanceDue ?? Math.max(0, b.totalPrice - paid);
+                      return (
+                        <tr
+                          key={b.id}
+                          className="border-b border-white/5 hover:bg-gold/5 transition-colors"
+                        >
+                          <td className="px-5 py-3.5 text-white">
+                            {parseLocalDate(b.bookingDate).toLocaleDateString("en-GB", {
+                              day: "2-digit",
+                              month: "short",
+                            })}
+                          </td>
+                          <td className="px-5 py-3.5 text-white font-mono">
+                            {b.timeLabel || formatTimeRange(b.startHour, b.endHour)}
+                          </td>
+                          <td className="px-5 py-3.5 text-white font-bold">{b.groundName}</td>
+                          <td className="px-5 py-3.5 text-white">{b.playerName}</td>
+                          <td className="px-5 py-3.5 text-text-muted">{b.playerPhone || "—"}</td>
+                          <td className="px-5 py-3.5">
+                            <div className="text-gold font-bold">
+                              ₹{b.totalPrice.toLocaleString()}
+                            </div>
+                            <div className="text-[10px] text-text-muted">
+                              Paid ₹{paid.toLocaleString()} · Due ₹{due.toLocaleString()}
+                              {b.paymentMethod ? ` (${b.paymentMethod})` : ""}
+                            </div>
+                          </td>
+                          <td className="px-5 py-3.5">
+                            <span
+                              className={`text-[9px] px-2 py-0.5 rounded-sm font-bold uppercase border ${getBookingStatusBadgeClass(
+                                b.status
+                              )}`}
                             >
-                              <option value="pending">Pending</option>
-                              <option value="partial">Partial</option>
-                              <option value="paid">Paid</option>
-                              <option value="refunded">Refunded</option>
-                            </select>
-                          ) : (
-                            <span className="text-[9px] text-text-muted">—</span>
-                          )}
-                        </td>
-                        <td className="px-5 py-3.5">
-                          {b.status === "confirmed" && (
-                            <button
-                              onClick={() => cancelBooking(b.id)}
-                              className="text-[9px] text-red-400 hover:text-red-300 bg-transparent border border-red-500/20 px-2 py-1 rounded-sm cursor-pointer font-bold hover:bg-red-500/10 transition-colors"
-                            >
-                              Cancel
-                            </button>
-                          )}
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
+                              {b.status}
+                            </span>
+                          </td>
+                          <td className="px-5 py-3.5">
+                            {b.status !== "cancelled" ? (
+                              <select
+                                value={b.paymentStatus}
+                                onChange={(e) => updatePayment(b.id, e.target.value)}
+                                className={`text-[9px] px-2 py-1 rounded-sm font-bold uppercase border cursor-pointer bg-[#050001] focus:outline-none ${getPaymentSelectClass(
+                                  b.paymentStatus
+                                )}`}
+                              >
+                                <option value="pending">Pending</option>
+                                <option value="partial">Partial</option>
+                                <option value="paid">Paid</option>
+                                <option value="refunded">Refunded</option>
+                              </select>
+                            ) : (
+                              <span className="text-[9px] text-text-muted">—</span>
+                            )}
+                          </td>
+                          <td className="px-5 py-3.5">
+                            {b.status === "confirmed" && (
+                              <button
+                                onClick={() => cancelBooking(b.id)}
+                                className="text-[9px] text-red-400 hover:text-red-300 bg-transparent border border-red-500/20 px-2 py-1 rounded-sm cursor-pointer font-bold hover:bg-red-500/10 transition-colors"
+                              >
+                                Cancel
+                              </button>
+                            )}
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            </>
           )}
         </div>
       </div>

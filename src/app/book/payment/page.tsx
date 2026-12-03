@@ -272,12 +272,12 @@ function GroundPaymentContent() {
   const phoneNumber = ground?.phone || "9848662125";
 
   return (
-    <div className="min-h-screen bg-[#0a0003] text-white py-12 px-5 md:px-10">
-      <div className="max-w-4xl mx-auto space-y-8 animate-fade-in">
+    <div className="min-h-screen bg-[#0a0003] text-white py-6 sm:py-12 px-4 sm:px-5 md:px-10">
+      <div className="max-w-4xl mx-auto space-y-6 sm:space-y-8 animate-fade-in">
         <div className="flex items-center justify-between">
           <Link
             href="/book"
-            className="text-gold hover:text-white inline-flex items-center gap-2 text-xs font-sans tracking-[1px] uppercase transition-colors"
+            className="text-gold hover:text-white inline-flex items-center gap-2 text-xs font-sans tracking-[1px] uppercase transition-colors py-1"
           >
             <ArrowLeft size={14} /> Back to Ground Booking
           </Link>
@@ -285,12 +285,15 @@ function GroundPaymentContent() {
 
         <div className="text-center space-y-2">
           <div className="section-eyebrow">Booking Checkout</div>
-          <h1 className="text-3xl md:text-4xl text-white font-normal">
+          <h1 className="text-2xl sm:text-3xl md:text-4xl text-white font-normal">
             Complete Your <span className="text-gold">Booking</span>
           </h1>
-          <p className="text-xs md:text-sm text-text-light font-sans max-w-xl mx-auto">
+          <p className="text-xs md:text-sm text-text-light font-sans max-w-xl mx-auto leading-relaxed">
             Pay at least ₹1,500 (or any amount up to the full ground fee) online, or call{" "}
-            <span className="text-gold font-bold">{phoneNumber}</span> for an Admin Confirmation OTP.
+            <a href={`tel:${phoneNumber}`} className="text-gold font-bold underline sm:no-underline hover:underline">
+              {phoneNumber}
+            </a>{" "}
+            for an Admin Confirmation OTP.
           </p>
         </div>
 
@@ -300,15 +303,15 @@ function GroundPaymentContent() {
             <div className="skeleton h-64 rounded-sm" />
           </div>
         ) : loadError || !checkout ? (
-          <div className="bg-[#0f0005] border border-red-500/30 p-8 rounded-sm text-center font-sans space-y-4">
+          <div className="bg-[#0f0005] border border-red-500/30 p-6 sm:p-8 rounded-sm text-center font-sans space-y-4">
             <AlertTriangle size={28} className="text-gold mx-auto" />
             <p className="text-sm text-white">{loadError}</p>
-            <Link href="/book" className="btn-primary inline-block text-xs px-6 py-3">
+            <Link href="/book" className="btn-primary inline-flex items-center justify-center text-xs px-6 py-3 min-h-[44px]">
               Choose a Slot
             </Link>
           </div>
         ) : receipt ? (
-          <div className="bg-[#0f0005] border border-green-500/30 p-8 rounded-sm text-center font-sans space-y-6 shadow-2xl">
+          <div className="bg-[#0f0005] border border-green-500/30 p-5 sm:p-8 rounded-sm text-center font-sans space-y-6 shadow-2xl">
             <div className="w-16 h-16 rounded-full bg-green-500/10 border border-green-500/30 text-green-400 flex items-center justify-center mx-auto">
               <CheckCircle size={34} />
             </div>
@@ -316,14 +319,14 @@ function GroundPaymentContent() {
               <div className="text-[10px] text-green-400 uppercase tracking-[2px] font-bold">
                 Reservation Confirmed
               </div>
-              <h2 className="text-2xl text-white font-bold mt-1">{checkout.groundName}</h2>
+              <h2 className="text-xl sm:text-2xl text-white font-bold mt-1">{checkout.groundName}</h2>
               <p className="text-xs text-text-muted mt-1">{checkout.location}</p>
             </div>
 
-            <div className="bg-[#050001] border border-gold/15 rounded-sm p-5 text-xs space-y-2.5 max-w-md mx-auto text-left">
-              <div className="flex justify-between">
-                <span className="text-text-muted">Date</span>
-                <span className="text-white font-bold">
+            <div className="bg-[#050001] border border-gold/15 rounded-sm p-4 sm:p-5 text-xs space-y-2.5 max-w-md mx-auto text-left">
+              <div className="flex flex-wrap sm:flex-nowrap justify-between gap-2">
+                <span className="text-text-muted shrink-0">Date</span>
+                <span className="text-white font-bold text-right">
                   {parseLocalDate(checkout.bookingDate).toLocaleDateString("en-GB", {
                     weekday: "short",
                     day: "numeric",
@@ -332,45 +335,45 @@ function GroundPaymentContent() {
                   })}
                 </span>
               </div>
-              <div className="flex justify-between border-t border-white/5 pt-2">
-                <span className="text-text-muted">Slot Timing</span>
-                <span className="text-white font-bold">{checkout.slotLabels.join(", ")}</span>
+              <div className="flex flex-wrap sm:flex-nowrap justify-between gap-2 border-t border-white/5 pt-2">
+                <span className="text-text-muted shrink-0">Slot Timing</span>
+                <span className="text-white font-bold text-right">{checkout.slotLabels.join(", ")}</span>
               </div>
-              <div className="flex justify-between border-t border-white/5 pt-2">
-                <span className="text-text-muted">Total Ground Price</span>
+              <div className="flex flex-wrap sm:flex-nowrap justify-between gap-2 border-t border-white/5 pt-2">
+                <span className="text-text-muted shrink-0">Total Ground Price</span>
                 <span className="text-white font-bold">₹{receipt.totalPrice.toLocaleString()}</span>
               </div>
-              <div className="flex justify-between border-t border-white/5 pt-2">
-                <span className="text-text-muted">Amount Paid</span>
+              <div className="flex flex-wrap sm:flex-nowrap justify-between gap-2 border-t border-white/5 pt-2">
+                <span className="text-text-muted shrink-0">Amount Paid</span>
                 <span className="text-green-400 font-bold">
                   ₹{receipt.paidAmount.toLocaleString()}
                 </span>
               </div>
-              <div className="flex justify-between border-t border-white/5 pt-2">
-                <span className="text-text-muted">Balance Due at Venue</span>
+              <div className="flex flex-wrap sm:flex-nowrap justify-between gap-2 border-t border-white/5 pt-2">
+                <span className="text-text-muted shrink-0">Balance Due at Venue</span>
                 <span className="text-gold font-bold">
                   ₹{receipt.balanceDue.toLocaleString()}
                 </span>
               </div>
-              <div className="flex justify-between border-t border-white/5 pt-2">
-                <span className="text-text-muted">Confirmation Mode</span>
-                <span className="text-white font-bold">
+              <div className="flex flex-wrap sm:flex-nowrap justify-between gap-2 border-t border-white/5 pt-2">
+                <span className="text-text-muted shrink-0">Confirmation Mode</span>
+                <span className="text-white font-bold text-right">
                   {receipt.method === "razorpay" ? "Online Payment (Razorpay)" : "Manager Phone OTP"}
                 </span>
               </div>
               {receipt.paymentId && (
-                <div className="flex justify-between border-t border-white/5 pt-2">
-                  <span className="text-text-muted">Payment ID</span>
-                  <span className="text-white font-mono">{receipt.paymentId}</span>
+                <div className="flex flex-wrap sm:flex-nowrap justify-between gap-2 border-t border-white/5 pt-2">
+                  <span className="text-text-muted shrink-0">Payment ID</span>
+                  <span className="text-white font-mono break-all text-right">{receipt.paymentId}</span>
                 </div>
               )}
             </div>
 
             <div className="flex flex-col sm:flex-row gap-3 justify-center pt-2">
-              <Link href="/book" className="btn-primary text-xs px-6 py-3">
+              <Link href="/book" className="btn-primary text-xs px-6 py-3.5 min-h-[46px] inline-flex items-center justify-center">
                 Back to Bookings
               </Link>
-              <Link href="/" className="btn-outline text-xs px-6 py-3">
+              <Link href="/" className="btn-outline text-xs px-6 py-3.5 min-h-[46px] inline-flex items-center justify-center">
                 Back to Home
               </Link>
             </div>
@@ -378,7 +381,7 @@ function GroundPaymentContent() {
         ) : (
           <>
             {conflictMessage && (
-              <div className="bg-red-950/30 border border-red-500/40 p-5 rounded-sm font-sans flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+              <div className="bg-red-950/30 border border-red-500/40 p-4 sm:p-5 rounded-sm font-sans flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                 <div className="flex items-start gap-3">
                   <AlertTriangle size={18} className="text-red-400 shrink-0 mt-0.5" />
                   <div>
@@ -388,31 +391,31 @@ function GroundPaymentContent() {
                     <p className="text-xs text-white mt-1">{conflictMessage}</p>
                   </div>
                 </div>
-                <Link href="/book" className="btn-primary text-xs px-4 py-2 shrink-0">
+                <Link href="/book" className="btn-primary text-xs px-4 py-2.5 text-center shrink-0">
                   Pick Another Slot
                 </Link>
               </div>
             )}
 
             {/* Booking Summary */}
-            <div className="bg-[#0f0005] border border-gold/25 rounded-sm p-6 font-sans space-y-4">
+            <div className="bg-[#0f0005] border border-gold/25 rounded-sm p-4 sm:p-6 font-sans space-y-4">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-gold/15 pb-3">
-                <div>
+                <div className="min-w-0">
                   <h2 className="text-base text-white font-bold">{checkout.groundName}</h2>
-                  <p className="text-xs text-text-muted flex items-center gap-1.5 mt-0.5">
-                    <MapPin size={12} className="text-gold shrink-0" /> {checkout.location}
+                  <p className="text-xs text-text-muted flex items-start gap-1.5 mt-0.5">
+                    <MapPin size={12} className="text-gold shrink-0 mt-0.5" /> <span>{checkout.location}</span>
                   </p>
                 </div>
-                <span className="text-[10px] font-mono bg-[#050001] border border-gold/20 px-2.5 py-1 rounded-sm text-gold self-start sm:self-center">
+                <span className="text-[10px] font-mono bg-[#050001] border border-gold/20 px-2.5 py-1 rounded-sm text-gold self-start sm:self-center break-all max-w-full">
                   Ref: {checkout.checkoutId}
                 </span>
               </div>
 
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 text-xs">
-                <div>
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 sm:gap-4 text-xs">
+                <div className="min-w-0">
                   <span className="text-text-muted block">Date</span>
                   <span className="text-white font-bold flex items-center gap-1 mt-0.5">
-                    <Calendar size={12} className="text-gold" />
+                    <Calendar size={12} className="text-gold shrink-0" />
                     {parseLocalDate(checkout.bookingDate).toLocaleDateString("en-GB", {
                       weekday: "short",
                       day: "numeric",
@@ -420,11 +423,11 @@ function GroundPaymentContent() {
                     })}
                   </span>
                 </div>
-                <div>
+                <div className="min-w-0">
                   <span className="text-text-muted block">Slot Timing</span>
-                  <span className="text-white font-bold flex items-center gap-1 mt-0.5">
-                    <Clock size={12} className="text-gold" />
-                    {checkout.slotLabels.join(", ")}
+                  <span className="text-white font-bold flex items-start gap-1 mt-0.5">
+                    <Clock size={12} className="text-gold shrink-0 mt-0.5" />
+                    <span>{checkout.slotLabels.join(", ")}</span>
                   </span>
                 </div>
                 <div>
@@ -445,7 +448,7 @@ function GroundPaymentContent() {
                 <span>
                   Player: <strong className="text-white">{checkout.playerName}</strong>
                 </span>
-                <span>
+                <span className="break-all">
                   Email: <strong className="text-white">{checkout.playerEmail}</strong>
                 </span>
                 {checkout.playerPhone && (
@@ -457,9 +460,9 @@ function GroundPaymentContent() {
             </div>
 
             {/* Two Payment / Confirmation Options */}
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 sm:gap-6">
               {/* Option 1: Online Advance / Full Payment */}
-              <div className="bg-[#0f0005] border border-gold/25 rounded-sm p-6 font-sans space-y-5 flex flex-col justify-between">
+              <div className="bg-[#0f0005] border border-gold/25 rounded-sm p-4 sm:p-6 font-sans space-y-5 flex flex-col justify-between">
                 <div className="space-y-4">
                   <div className="flex items-center gap-2 text-xs text-gold uppercase tracking-[1.5px] font-bold">
                     <CreditCard size={15} /> Option 1 · Pay Online
@@ -472,29 +475,29 @@ function GroundPaymentContent() {
                   </p>
 
                   {/* Preset Amount Buttons */}
-                  <div className="flex flex-wrap gap-2">
+                  <div className="grid grid-cols-2 sm:flex sm:flex-wrap gap-2">
                     <button
                       type="button"
                       onClick={() => setCustomAmount(String(minPayable))}
-                      className={`px-3 py-2 rounded-sm text-xs font-bold border cursor-pointer transition-colors ${
+                      className={`px-3 py-2.5 sm:py-2 rounded-sm text-[11px] sm:text-xs font-bold border cursor-pointer transition-colors ${
                         Number(customAmount) === minPayable
                           ? "bg-gold text-maroon-dark border-gold"
                           : "bg-[#050001] text-gold border-gold/25 hover:border-gold"
                       }`}
                     >
-                      Min Advance · ₹{minPayable.toLocaleString()}
+                      Min · ₹{minPayable.toLocaleString()}
                     </button>
                     {totalPrice > minPayable && (
                       <button
                         type="button"
                         onClick={() => setCustomAmount(String(totalPrice))}
-                        className={`px-3 py-2 rounded-sm text-xs font-bold border cursor-pointer transition-colors ${
+                        className={`px-3 py-2.5 sm:py-2 rounded-sm text-[11px] sm:text-xs font-bold border cursor-pointer transition-colors ${
                           Number(customAmount) === totalPrice
                             ? "bg-gold text-maroon-dark border-gold"
                             : "bg-[#050001] text-gold border-gold/25 hover:border-gold"
                         }`}
                       >
-                        Full Amount · ₹{totalPrice.toLocaleString()}
+                        Full · ₹{totalPrice.toLocaleString()}
                       </button>
                     )}
                   </div>
@@ -511,12 +514,13 @@ function GroundPaymentContent() {
                       </span>
                       <input
                         type="number"
+                        inputMode="numeric"
                         min={minPayable}
                         max={totalPrice}
                         step={1}
                         value={customAmount}
                         onChange={(e) => setCustomAmount(e.target.value)}
-                        className="w-full bg-[#050001] border border-gold/25 rounded-sm py-3 pl-8 pr-4 text-sm text-white font-bold focus:outline-none focus:border-gold"
+                        className="w-full bg-[#050001] border border-gold/25 rounded-sm py-3.5 sm:py-3 pl-8 pr-4 text-base sm:text-sm text-white font-bold focus:outline-none focus:border-gold"
                       />
                     </div>
                     {!isAmountValid && (
@@ -547,7 +551,7 @@ function GroundPaymentContent() {
                   type="button"
                   onClick={handlePayWithRazorpay}
                   disabled={!isAmountValid || isPaying || Boolean(conflictMessage)}
-                  className="btn-primary w-full py-3.5 text-xs tracking-[1.5px] disabled:opacity-50 disabled:cursor-not-allowed"
+                  className="btn-primary w-full py-3.5 min-h-[48px] text-xs tracking-[1.5px] disabled:opacity-50 disabled:cursor-not-allowed"
                 >
                   {isPaying
                     ? "Opening Razorpay..."
@@ -560,7 +564,7 @@ function GroundPaymentContent() {
               {/* Option 2: Call Manager & Confirm with Admin OTP */}
               <form
                 onSubmit={handleConfirmWithAdminOtp}
-                className="bg-[#0f0005] border border-gold/25 rounded-sm p-6 font-sans space-y-5 flex flex-col justify-between"
+                className="bg-[#0f0005] border border-gold/25 rounded-sm p-4 sm:p-6 font-sans space-y-5 flex flex-col justify-between"
               >
                 <div className="space-y-4">
                   <div className="flex items-center gap-2 text-xs text-gold uppercase tracking-[1.5px] font-bold">
@@ -574,22 +578,22 @@ function GroundPaymentContent() {
 
                   <a
                     href={`tel:${phoneNumber}`}
-                    className="flex items-center justify-between bg-[#050001] border border-gold/30 hover:border-gold rounded-sm p-4 transition-colors"
+                    className="flex flex-wrap sm:flex-nowrap items-center justify-between gap-3 bg-[#050001] border border-gold/30 hover:border-gold rounded-sm p-3.5 sm:p-4 transition-colors"
                   >
-                    <div className="flex items-center gap-3">
+                    <div className="flex items-center gap-3 min-w-0">
                       <div className="w-10 h-10 rounded-full bg-gold/15 border border-gold/30 text-gold flex items-center justify-center shrink-0">
                         <Phone size={18} />
                       </div>
-                      <div>
+                      <div className="min-w-0">
                         <span className="text-[10px] text-text-muted uppercase tracking-[1px] block">
                           Call for Booking Confirmation OTP
                         </span>
-                        <span className="text-lg text-gold font-bold tracking-[1px]">
+                        <span className="text-base sm:text-lg text-gold font-bold tracking-[1px]">
                           {phoneNumber}
                         </span>
                       </div>
                     </div>
-                    <span className="text-[10px] text-gold uppercase font-bold tracking-[1px]">
+                    <span className="text-[10px] bg-gold text-maroon-dark px-3 py-1.5 rounded-sm uppercase font-bold tracking-[1px] shrink-0">
                       Call Now →
                     </span>
                   </a>
@@ -600,11 +604,13 @@ function GroundPaymentContent() {
                     </label>
                     <input
                       type="text"
+                      inputMode="numeric"
+                      autoComplete="one-time-code"
                       maxLength={6}
                       value={adminOtp}
                       onChange={(e) => setAdminOtp(e.target.value.replace(/[^0-9]/g, ""))}
                       placeholder="• • • • • •"
-                      className="w-full bg-[#050001] border border-gold/30 rounded-sm py-3.5 px-4 text-center text-xl text-white font-bold tracking-[10px] focus:outline-none focus:border-gold"
+                      className="w-full bg-[#050001] border border-gold/30 rounded-sm py-3.5 px-4 text-center text-lg sm:text-xl text-white font-bold tracking-[6px] sm:tracking-[10px] focus:outline-none focus:border-gold"
                     />
                   </div>
                 </div>
@@ -612,7 +618,7 @@ function GroundPaymentContent() {
                 <button
                   type="submit"
                   disabled={isConfirmingOtp || adminOtp.length !== 6 || Boolean(conflictMessage)}
-                  className="btn-outline w-full py-3.5 text-xs tracking-[1.5px] disabled:opacity-50 disabled:cursor-not-allowed"
+                  className="btn-outline w-full py-3.5 min-h-[48px] text-xs tracking-[1.5px] disabled:opacity-50 disabled:cursor-not-allowed"
                 >
                   {isConfirmingOtp ? "Confirming..." : "Verify Admin OTP & Confirm Booking"}
                 </button>
