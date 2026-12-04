@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { isSmtpConfigured, sendTransactionalEmail } from "@/lib/mailer";
+import { isEmailConfigured, sendTransactionalEmail } from "@/lib/mailer";
 import { hashOtpValue, signServerToken } from "@/lib/serverToken";
 
 const GROUND_EMAIL_OTP_COOKIE = "kdca_ground_otp";
@@ -85,10 +85,11 @@ export async function POST(req: Request) {
       console.log(`[DEV OTP FALLBACK] OTP: ${otp}`);
       console.log(`================================\n`);
 
-      const warning = isSmtpConfigured()
-        ? `${mailResult.error || "SMTP delivery failed"}. Check your SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_PASS, and SMTP_FROM in .env.local.`
+      const emailConfigured = isEmailConfigured();
+      const warning = emailConfigured
+        ? `${mailResult.error || "Email delivery failed"}. Check SMTP_* or SENDGRID_API_KEY / RESEND_API_KEY in .env.local.`
         : mailResult.error ||
-          "SMTP server is not configured. Set SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_PASS, and SMTP_FROM in .env.local.";
+          "Email service is not configured. Set SMTP_* or SENDGRID_API_KEY / RESEND_API_KEY in .env.local.";
 
       return attachOtpCookie(
         NextResponse.json({
@@ -101,20 +102,20 @@ export async function POST(req: Request) {
       );
     }
 
-    const smtpConfigured = isSmtpConfigured();
+    const emailConfigured = isEmailConfigured();
     console.error("[OTP] Production email delivery failed:", {
-      smtpConfigured,
+      emailConfigured,
       safeHint: mailResult.safeHint,
       error: mailResult.error,
     });
 
     return NextResponse.json(
       {
-        error: smtpConfigured
+        error: emailConfigured
           ? mailResult.safeHint ||
             "Email delivery service failed. Please verify SMTP credentials or try again shortly."
           : mailResult.safeHint ||
-            "Email SMTP service is not configured on this deployment (missing SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_PASS, or SMTP_FROM).",
+            "Email service is not configured on this deployment (missing SMTP_* or SENDGRID_API_KEY / RESEND_API_KEY).",
       },
       { status: 502 }
     );
