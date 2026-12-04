@@ -1,5 +1,6 @@
 import { createServerClient } from '@supabase/ssr'
 import { cookies } from 'next/headers'
+import { resilientSupabaseFetch } from './fastFetch'
 
 export const createClient = async () => {
   const cookieStore = await cookies()
@@ -10,6 +11,9 @@ export const createClient = async () => {
     supabaseUrl,
     supabaseAnonKey,
     {
+      global: {
+        fetch: resilientSupabaseFetch,
+      },
       cookies: {
         get(name: string) {
           return cookieStore.get(name)?.value

@@ -18,6 +18,7 @@ import toast from "react-hot-toast";
 import {
   GroundInfo,
   PendingGroundCheckout,
+  fetchWithTimeout,
   formatDuration,
   getMinBookingPayment,
   parseLocalDate,
@@ -86,8 +87,10 @@ function GroundPaymentContent() {
     setIsLoading(true);
     setLoadError("");
     try {
-      const res = await fetch(
-        `/api/grounds/checkout?checkoutId=${encodeURIComponent(checkoutId)}`
+      const res = await fetchWithTimeout(
+        `/api/grounds/checkout?checkoutId=${encodeURIComponent(checkoutId)}`,
+        {},
+        12000
       );
       const data = await res.json();
       if (!res.ok || !data.checkout) {
@@ -147,14 +150,18 @@ function GroundPaymentContent() {
         throw new Error("Could not load Razorpay checkout SDK. Check your internet connection.");
       }
 
-      const orderRes = await fetch("/api/grounds/payment/create-order", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          checkoutId: checkout.checkoutId,
-          amount: amountToPay,
-        }),
-      });
+      const orderRes = await fetchWithTimeout(
+        "/api/grounds/payment/create-order",
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            checkoutId: checkout.checkoutId,
+            amount: amountToPay,
+          }),
+        },
+        15000
+      );
       const orderData = await orderRes.json();
       if (!orderRes.ok || !orderData.orderId) {
         if (orderRes.status === 409) {
@@ -173,17 +180,21 @@ function GroundPaymentContent() {
         handler: async (response: RazorpaySuccessResponse) => {
           toast.loading("Verifying payment and confirming booking...", { id: "ground-pay-verify" });
           try {
-            const verifyRes = await fetch("/api/grounds/payment/verify", {
-              method: "POST",
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({
-                checkoutId: checkout.checkoutId,
-                orderId: orderData.orderId,
-                paymentId: response.razorpay_payment_id,
-                signature: response.razorpay_signature,
-                amountPaid: orderData.amount,
-              }),
-            });
+            const verifyRes = await fetchWithTimeout(
+              "/api/grounds/payment/verify",
+              {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                  checkoutId: checkout.checkoutId,
+                  orderId: orderData.orderId,
+                  paymentId: response.razorpay_payment_id,
+                  signature: response.razorpay_signature,
+                  amountPaid: orderData.amount,
+                }),
+              },
+              15000
+            );
             const verifyData = await verifyRes.json();
             if (!verifyRes.ok || !verifyData.success) {
               throw new Error(verifyData.error || "Payment verification failed.");
@@ -238,14 +249,18 @@ function GroundPaymentContent() {
 
     setIsConfirmingOtp(true);
     try {
-      const res = await fetch("/api/grounds/admin-otp/confirm", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          checkoutId: checkout.checkoutId,
-          otpCode: adminOtp.trim(),
-        }),
-      });
+      const res = await fetchWithTimeout(
+        "/api/grounds/admin-otp/confirm",
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            checkoutId: checkout.checkoutId,
+            otpCode: adminOtp.trim(),
+          }),
+        },
+        15000
+      );
       const data = await res.json();
       if (!res.ok || !data.success) {
         if (res.status === 409) {

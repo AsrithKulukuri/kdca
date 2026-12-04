@@ -3,30 +3,37 @@
 import { useState, useEffect } from "react";
 import Link from 'next/link';
 import { Menu, X } from 'lucide-react';
-import { usePathname } from "next/navigation";
 import { supabase } from "@/lib/supabase/client";
 
 export default function Navbar() {
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const [isRegistered, setIsRegistered] = useState(false);
-  const pathname = usePathname();
 
   useEffect(() => {
+    const readMockSession = () => {
+      if (typeof document === "undefined") return false;
+      return document.cookie.split("; ").some((row) => row.startsWith("kdca_mock_player_session="));
+    };
+
     const checkUserSession = async () => {
+      if (readMockSession()) {
+        setIsRegistered(true);
+        return;
+      }
       const { data: { session } } = await supabase.auth.getSession();
       setIsRegistered(!!session);
     };
     checkUserSession();
 
-    // Listen for active authentication changes
+    // Listen for active authentication changes once
     const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
-      setIsRegistered(!!session);
+      setIsRegistered(!!session || readMockSession());
     });
 
     return () => {
       subscription.unsubscribe();
     };
-  }, [pathname]);
+  }, []);
 
   return (
     <nav className="bg-[#0A0003]/95 border-b border-gold/20 px-5 md:px-10 flex items-center justify-between h-16 sticky top-0 z-100 backdrop-blur-sm">

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useCallback, useMemo } from "react";
+import { useState, useEffect, useCallback, useMemo, useRef } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -25,6 +25,7 @@ import {
   GroundInfo,
   GroundSlotDefinition,
   GroundSlotId,
+  fetchWithTimeout,
   formatDuration,
   formatTimeRange,
   getAllowedDates,
@@ -116,27 +117,7 @@ export default function BookGroundPage() {
   const todayStr = toLocalDateString(dates[0]);
   const [nowMinutes, setNowMinutes] = useState<number | null>(null);
   const [bookingLookupQuery, setBookingLookupQuery] = useState("");
-
-  // Sync ground details (isActive, hourlyRate, backend ID)
-  useEffect(() => {
-    fetch("/api/grounds")
-      .then((r) => r.json())
-      .then((data) => {
-        const fetched = data.ground || (data.grounds || [])[0];
-        if (fetched) {
-          setGround({
-            ...DEFAULT_GROUND,
-            ...fetched,
-            name: DEFAULT_GROUND.name,
-            location: DEFAULT_GROUND.location,
-            description: DEFAULT_GROUND.description,
-          });
-        }
-      })
-      .catch(() => {
-        // Keep DEFAULT_GROUND if fetch fails
-      });
-  }, []);
+  const hasLoadedAvailabilityRef = useRef(false);
 
   // Auto-fill logged-in player info from cookie & initialize local clock after hydration
   useEffect(() => {
@@ -170,15 +151,28 @@ export default function BookGroundPage() {
     };
   }, []);
 
-  // Fetch availability for selectedDate
+  // Fetch availability (and ground metadata in a single request) for selectedDate
   const fetchAvailability = useCallback(async () => {
     if (!selectedDate) return;
-    setIsLoadingSlots(true);
+    if (!hasLoadedAvailabilityRef.current) {
+      setIsLoadingSlots(true);
+    }
     try {
-      const res = await fetch(
-        `/api/grounds/availability?groundId=${encodeURIComponent(ground.id)}&date=${encodeURIComponent(selectedDate)}`
+      const res = await fetchWithTimeout(
+        `/api/grounds/availability?date=${encodeURIComponent(selectedDate)}`,
+        {},
+        12000
       );
       const data = await res.json();
+      if (data.ground) {
+        setGround({
+          ...DEFAULT_GROUND,
+          ...data.ground,
+          name: DEFAULT_GROUND.name,
+          location: DEFAULT_GROUND.location,
+          description: DEFAULT_GROUND.description,
+        });
+      }
       const nextSlots: SlotItem[] =
         Array.isArray(data.slots) && data.slots.length > 0
           ? data.slots
@@ -194,12 +188,15 @@ export default function BookGroundPage() {
       setHasBookedSlots(Boolean(data.hasBookedSlots));
       setAllBookedOnSelectedDate(Boolean(data.allBookedOnSelectedDate));
       setNextAvailable(data.nextAvailable || null);
+      hasLoadedAvailabilityRef.current = true;
     } catch {
-      toast.error("Failed to load slot availability");
+      if (!hasLoadedAvailabilityRef.current) {
+        toast.error("Failed to load slot availability");
+      }
     } finally {
       setIsLoadingSlots(false);
     }
-  }, [ground.id, selectedDate]);
+  }, [selectedDate]);
 
   useEffect(() => {
     let active = true;
@@ -212,6 +209,26 @@ export default function BookGroundPage() {
       active = false;
     };
   }, [fetchAvailability]);
+
+  const handleSelectDate = (dateStr: string, autoSlotId?: GroundSlotId) => {
+    setSelectedDate(dateStr);
+    setSelectedSlotIds(autoSlotId ? [autoSlotId] : []);
+    const summary = dateSummaries.find((s) => s.date === dateStr);
+    if (summary && nowMinutes !== null) {
+      const openSet = new Set(summary.availableSlots.map((a) => a.id));
+      setSlots(
+        GROUND_SLOTS.map((slot) => {
+          const isPast = isSlotPastForDate(slot, dateStr, todayStr, nowMinutes);
+          return {
+            ...slot,
+            isPast,
+            available: isPast ? true : openSet.has(slot.id),
+            bookedBy: null,
+          };
+        })
+      );
+    }
+  };
 
   const toggleSlot = (slotId: GroundSlotId) => {
     setSelectedSlotIds((prev) => {
@@ -240,13 +257,40 @@ export default function BookGroundPage() {
       return;
     }
     setIsSendingOtp(true);
+    router.prefetch("/book/payment");
+
     try {
-      // Verify latest slot availability before sending OTP
-      const availRes = await fetch(
-        `/api/grounds/availability?groundId=${encodeURIComponent(ground.id)}&date=${encodeURIComponent(selectedDate)}`
+      // Send OTP immediately while verifying latest slot availability in parallel
+      const otpPromise = fetchWithTimeout(
+        "/api/grounds/otp/send",
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            email: playerEmail.trim(),
+            playerName: playerName.trim(),
+            groundName: ground.name,
+            date: parseLocalDate(selectedDate).toLocaleDateString("en-GB", {
+              weekday: "short",
+              day: "numeric",
+              month: "short",
+            }),
+            time: selectedTimeSummary,
+          }),
+        },
+        15000
       );
-      if (availRes.ok) {
-        const availData = await availRes.json();
+
+      const availPromise = fetchWithTimeout(
+        `/api/grounds/availability?groundId=${encodeURIComponent(ground.id)}&date=${encodeURIComponent(selectedDate)}`,
+        {},
+        8000
+      );
+
+      const [otpOutcome, availOutcome] = await Promise.allSettled([otpPromise, availPromise]);
+
+      if (availOutcome.status === "fulfilled" && availOutcome.value.ok) {
+        const availData = await availOutcome.value.json();
         const latestSlots: SlotItem[] = Array.isArray(availData.slots) ? availData.slots : [];
         const conflictSlot = selectedSlotIds.find((id) => {
           const found = latestSlots.find((s) => s.id === id);
@@ -262,21 +306,14 @@ export default function BookGroundPage() {
         }
       }
 
-      const res = await fetch("/api/grounds/otp/send", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          email: playerEmail.trim(),
-          playerName: playerName.trim(),
-          groundName: ground.name,
-          date: parseLocalDate(selectedDate).toLocaleDateString("en-GB", {
-            weekday: "short",
-            day: "numeric",
-            month: "short",
-          }),
-          time: selectedTimeSummary,
-        }),
-      });
+      if (otpOutcome.status === "rejected") {
+        const err = otpOutcome.reason;
+        const timedOut = err instanceof Error && err.name === "AbortError";
+        toast.error(timedOut ? "Sending OTP timed out. Please try again." : "Network error sending OTP.");
+        return;
+      }
+
+      const res = otpOutcome.value;
       const data = await res.json();
       if (res.ok && data.success) {
         if (data.devOtp) {
@@ -290,8 +327,9 @@ export default function BookGroundPage() {
       } else {
         toast.error(data.error || "Failed to send OTP.");
       }
-    } catch {
-      toast.error("Network error.");
+    } catch (err: unknown) {
+      const timedOut = err instanceof Error && err.name === "AbortError";
+      toast.error(timedOut ? "Sending OTP timed out. Please try again." : "Network error.");
     } finally {
       setIsSendingOtp(false);
     }
@@ -304,23 +342,27 @@ export default function BookGroundPage() {
     }
     setIsVerifyingOtp(true);
     try {
-      const res = await fetch("/api/grounds/otp/verify", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          email: playerEmail.trim(),
-          otp: otp.trim(),
-          checkoutDetails: {
-            groundId: ground.id,
-            slotIds: selectedSlotIds,
-            bookingDate: selectedDate,
-            playerName: playerName.trim(),
-            playerEmail: playerEmail.trim(),
-            playerPhone: playerPhone.trim(),
-            notes: bookingNotes.trim(),
-          },
-        }),
-      });
+      const res = await fetchWithTimeout(
+        "/api/grounds/otp/verify",
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            email: playerEmail.trim(),
+            otp: otp.trim(),
+            checkoutDetails: {
+              groundId: ground.id,
+              slotIds: selectedSlotIds,
+              bookingDate: selectedDate,
+              playerName: playerName.trim(),
+              playerEmail: playerEmail.trim(),
+              playerPhone: playerPhone.trim(),
+              notes: bookingNotes.trim(),
+            },
+          }),
+        },
+        15000
+      );
       const data = await res.json();
       if (res.ok && data.success && data.checkoutId) {
         toast.success("OTP verified! Redirecting to payments...");
@@ -337,8 +379,9 @@ export default function BookGroundPage() {
         }
         setIsVerifyingOtp(false);
       }
-    } catch {
-      toast.error("Network error.");
+    } catch (err: unknown) {
+      const timedOut = err instanceof Error && err.name === "AbortError";
+      toast.error(timedOut ? "Verification timed out. Please try again." : "Network error.");
       setIsVerifyingOtp(false);
     }
   };
@@ -530,10 +573,7 @@ export default function BookGroundPage() {
                   return (
                     <button
                       key={fd.full}
-                      onClick={() => {
-                        setSelectedDate(fd.full);
-                        setSelectedSlotIds([]);
-                      }}
+                      onClick={() => handleSelectDate(fd.full)}
                       className={`min-w-[82px] sm:min-w-0 shrink-0 snap-start flex flex-col items-center px-2.5 py-3 rounded-sm border cursor-pointer transition-all duration-200 ${
                         isSelected
                           ? "bg-gold/15 border-gold text-gold"
@@ -728,12 +768,7 @@ export default function BookGroundPage() {
                             </span>
                             <button
                               type="button"
-                              onClick={() => {
-                                setSelectedDate(nextAvailable.date);
-                                if (nextAvailable.slotId) {
-                                  setSelectedSlotIds([nextAvailable.slotId]);
-                                }
-                              }}
+                              onClick={() => handleSelectDate(nextAvailable.date, nextAvailable.slotId)}
                               className="w-full sm:w-auto text-[10px] text-maroon-dark bg-gold hover:bg-gold-light px-3.5 py-2.5 sm:py-1.5 rounded-sm border-none cursor-pointer font-bold uppercase tracking-[1px] shrink-0 transition-colors"
                             >
                               Select Next Slot →
@@ -769,10 +804,7 @@ export default function BookGroundPage() {
                                         <button
                                           key={`${dayInfo.date}-${availSlot.id}`}
                                           type="button"
-                                          onClick={() => {
-                                            setSelectedDate(dayInfo.date);
-                                            setSelectedSlotIds([availSlot.id]);
-                                          }}
+                                          onClick={() => handleSelectDate(dayInfo.date, availSlot.id)}
                                           className="text-[10px] px-3 py-2 sm:px-2.5 sm:py-1 rounded-sm bg-gold/10 hover:bg-gold/25 border border-gold/30 text-gold font-bold cursor-pointer transition-colors"
                                         >
                                           {availSlot.timeLabel}

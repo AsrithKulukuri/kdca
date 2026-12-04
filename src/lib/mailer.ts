@@ -1,4 +1,4 @@
-import nodemailer from "nodemailer";
+import nodemailer, { Transporter } from "nodemailer";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 
 export interface SendMailInput {
@@ -22,6 +22,38 @@ interface SmtpSettings {
   user: string;
   pass: string;
   from: string;
+}
+
+declare global {
+  var __kdcaSmtpPoolCache:
+    | { key: string; transporter: Transporter }
+    | undefined;
+}
+
+function buildSmtpTransport(smtp: SmtpSettings, pooled: boolean): Transporter {
+  return nodemailer.createTransport({
+    ...(smtp.service ? { service: smtp.service } : { host: smtp.host }),
+    port: smtp.port,
+    secure: smtp.secure,
+    ...(pooled ? { pool: true, maxConnections: 3, maxMessages: 100 } : { pool: false }),
+    connectionTimeout: 6000,
+    greetingTimeout: 6000,
+    socketTimeout: 10000,
+    ...(smtp.user ? { auth: { user: smtp.user, pass: smtp.pass } } : {}),
+  });
+}
+
+function getPooledTransporter(smtp: SmtpSettings): Transporter {
+  const cacheKey = `${smtp.host}|${smtp.service}|${smtp.port}|${smtp.secure}|${smtp.user}|${smtp.pass}`;
+  if (globalThis.__kdcaSmtpPoolCache?.key === cacheKey) {
+    return globalThis.__kdcaSmtpPoolCache.transporter;
+  }
+
+  globalThis.__kdcaSmtpPoolCache?.transporter.close();
+
+  const transporter = buildSmtpTransport(smtp, true);
+  globalThis.__kdcaSmtpPoolCache = { key: cacheKey, transporter };
+  return transporter;
 }
 
 function getSmtpSettings(): SmtpSettings | null {
@@ -50,7 +82,8 @@ function getSmtpSettings(): SmtpSettings | null {
 }
 
 export function isSmtpConfigured(): boolean {
-  return getSmtpSettings() !== null;
+  const smtp = getSmtpSettings();
+  return Boolean(smtp && (!smtp.user || smtp.pass));
 }
 
 /**
@@ -63,7 +96,7 @@ export async function sendTransactionalEmail(input: SendMailInput): Promise<Send
     return {
       success: false,
       error:
-        "SMTP server is not configured. Set SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_PASS, and SMTP_FROM in .env.local.",
+        "SMTP server is not configured. Set SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_PASS, and SMTP_FROM in .env.local or deployment environment variables.",
     };
   }
 
@@ -71,25 +104,35 @@ export async function sendTransactionalEmail(input: SendMailInput): Promise<Send
     return {
       success: false,
       provider: "smtp",
-      error: `SMTP_PASS is empty in .env.local. Enter the mailbox password for ${smtp.user}.`,
+      error: "SMTP_PASS is empty. Set the mailbox password in .env.local or deployment environment variables.",
     };
   }
 
-  try {
-    const transportOptions = {
-      ...(smtp.service ? { service: smtp.service } : { host: smtp.host }),
-      port: smtp.port,
-      secure: smtp.secure,
-      ...(smtp.user ? { auth: { user: smtp.user, pass: smtp.pass } } : {}),
-    };
+  // Serverless functions freeze between invocations; avoid stale pooled TCP sockets on Vercel/Lambda
+  const isServerless = Boolean(process.env.VERCEL || process.env.AWS_LAMBDA_FUNCTION_NAME);
+  const transporter = isServerless ? buildSmtpTransport(smtp, false) : getPooledTransporter(smtp);
 
-    const transporter = nodemailer.createTransport(transportOptions);
-    const info = await transporter.sendMail({
+  try {
+    const mailPromise = transporter.sendMail({
       from: smtp.from,
       to: input.to,
       subject: input.subject,
       html: input.html,
     });
+
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const timeoutPromise = new Promise<never>((_resolve, reject) => {
+      timer = setTimeout(() => {
+        reject(new Error("SMTP request timed out after 11s."));
+      }, 11000);
+    });
+
+    let info: { messageId?: string };
+    try {
+      info = await Promise.race([mailPromise, timeoutPromise]);
+    } finally {
+      if (timer) clearTimeout(timer);
+    }
 
     return {
       success: true,
@@ -97,6 +140,11 @@ export async function sendTransactionalEmail(input: SendMailInput): Promise<Send
       messageId: info.messageId,
     };
   } catch (err: unknown) {
+    if (!isServerless) {
+      // Reset cached pool on failure so a broken socket isn't reused
+      globalThis.__kdcaSmtpPoolCache?.transporter.close();
+      globalThis.__kdcaSmtpPoolCache = undefined;
+    }
     const msg = err instanceof Error ? err.message : "SMTP delivery failed";
     console.error("SMTP email error:", err);
     return {
@@ -104,6 +152,10 @@ export async function sendTransactionalEmail(input: SendMailInput): Promise<Send
       provider: "smtp",
       error: `SMTP error: ${msg}`,
     };
+  } finally {
+    if (isServerless) {
+      transporter.close();
+    }
   }
 }
 

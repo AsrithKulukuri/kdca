@@ -92,6 +92,7 @@ const TMP_GROUNDS_DB_PATH = path.join(os.tmpdir(), "kdca_mock_grounds_db.json");
 declare global {
   var __kdcaSupabaseSkipUntil: number | undefined;
   var __kdcaLocalGroundDbCache: LocalGroundDb | undefined;
+  var __kdcaGroundCache: { value: GroundInfo; expiresAt: number } | undefined;
 }
 
 function isReadOnlyFsError(err: unknown): boolean {
@@ -118,21 +119,29 @@ function isSupabaseConfigured(): boolean {
   const key = process.env.SUPABASE_SERVICE_ROLE_KEY || "";
   if (!url || !key) return false;
   if (url.includes("placeholder") || key.includes("placeholder")) return false;
-  return Date.now() >= (globalThis.__kdcaSupabaseSkipUntil || 0);
+  if (process.env.NODE_ENV !== "production") {
+    return Date.now() >= (globalThis.__kdcaSupabaseSkipUntil || 0);
+  }
+  return true;
 }
 
 function isFallbackError(err: unknown): boolean {
   if (!err || typeof err !== "object") return false;
-  const e = err as { code?: string; message?: string; details?: string };
-  const text = `${e.code || ""} ${e.message || ""} ${e.details || ""}`.toLowerCase();
+  const e = err as { name?: string; code?: string; message?: string; details?: string };
+  const text =
+    `${e.name || ""} ${e.code || ""} ${e.message || ""} ${e.details || ""}`.toLowerCase();
   const isNetwork =
     text.includes("fetch failed") ||
     text.includes("enotfound") ||
     text.includes("econnrefused") ||
     text.includes("etimedout") ||
-    text.includes("eai_again");
+    text.includes("eai_again") ||
+    text.includes("aborted") ||
+    text.includes("timeout");
   if (isNetwork) {
-    globalThis.__kdcaSupabaseSkipUntil = Date.now() + 5 * 60_000;
+    if (process.env.NODE_ENV !== "production") {
+      globalThis.__kdcaSupabaseSkipUntil = Date.now() + 5 * 60_000;
+    }
     return true;
   }
   return (
@@ -281,6 +290,10 @@ function mapSupabaseBooking(b: Record<string, unknown>, groundName: string): Sto
 }
 
 export async function getGround(): Promise<GroundInfo> {
+  if (globalThis.__kdcaGroundCache && Date.now() < globalThis.__kdcaGroundCache.expiresAt) {
+    return globalThis.__kdcaGroundCache.value;
+  }
+
   if (isSupabaseConfigured()) {
     try {
       const { data, error } = await supabaseAdmin
@@ -293,7 +306,9 @@ export async function getGround(): Promise<GroundInfo> {
           data.find((g) => g.slug === DEFAULT_GROUND.slug) ||
           data.find((g) => g.is_active) ||
           data[0];
-        return normalizeGround(preferred);
+        const normalized = normalizeGround(preferred);
+        globalThis.__kdcaGroundCache = { value: normalized, expiresAt: Date.now() + 30_000 };
+        return normalized;
       }
 
       // Seed default ground row in Supabase if table exists and is empty
@@ -311,7 +326,9 @@ export async function getGround(): Promise<GroundInfo> {
         .select("*")
         .single();
       if (!seedErr && seeded) {
-        return normalizeGround(seeded);
+        const normalized = normalizeGround(seeded);
+        globalThis.__kdcaGroundCache = { value: normalized, expiresAt: Date.now() + 30_000 };
+        return normalized;
       }
       return { ...DEFAULT_GROUND };
     } catch (err) {
@@ -332,6 +349,7 @@ export async function updateGround(
     isActive?: boolean;
   }
 ): Promise<GroundInfo> {
+  globalThis.__kdcaGroundCache = undefined;
   if (isSupabaseConfigured()) {
     try {
       const payload: Record<string, unknown> = {};
@@ -340,14 +358,17 @@ export async function updateGround(
       if (updates.closeTime !== undefined) payload.close_time = updates.closeTime;
       if (updates.isActive !== undefined) payload.is_active = updates.isActive;
 
+      const targetId = await resolveEffectiveGroundId(groundId);
       const { data, error } = await supabaseAdmin
         .from("grounds")
         .update(payload)
-        .eq("id", groundId)
+        .eq("id", targetId)
         .select("*")
         .single();
       if (error) throw error;
-      return normalizeGround(data);
+      const normalized = normalizeGround(data);
+      globalThis.__kdcaGroundCache = { value: normalized, expiresAt: Date.now() + 30_000 };
+      return normalized;
     } catch (err) {
       if (!isFallbackError(err)) throw err;
     }
@@ -432,15 +453,19 @@ function buildSlotsForDate(
 
 async function getWindowAvailabilitySummary(
   groundId: string,
-  preferredFromDate?: string
+  preferredFromDate?: string,
+  extraDate?: string
 ): Promise<{
+  windowBookings: Array<{ startHour: number; endHour: number; playerName: string; bookingDate: string }>;
   dateSummaries: DateAvailabilitySummary[];
   upcomingAvailability: DateAvailabilitySummary[];
   nextAvailable: NextAvailableSlot | null;
 }> {
   const { dateStr: todayStr, minutesOfDay: nowMinutes } = getIstNowParts();
   const allowedDates = getAllowedIstDateStrings();
-  const windowBookings = await getActiveBookingsForDates(groundId, allowedDates);
+  const queryDates =
+    extraDate && !allowedDates.includes(extraDate) ? [...allowedDates, extraDate] : allowedDates;
+  const windowBookings = await getActiveBookingsForDates(groundId, queryDates);
 
   const dateSummaries: DateAvailabilitySummary[] = allowedDates.map((checkDate) => {
     const dayBookings = windowBookings.filter((b) => b.bookingDate === checkDate);
@@ -490,7 +515,7 @@ async function getWindowAvailabilitySummary(
   }
 
   const upcomingAvailability = dateSummaries.filter((d) => d.availableCount > 0);
-  return { dateSummaries, upcomingAvailability, nextAvailable };
+  return { windowBookings, dateSummaries, upcomingAvailability, nextAvailable };
 }
 
 export async function getGroundAvailability(groundIdInput: string | null, date: string) {
@@ -498,10 +523,8 @@ export async function getGroundAvailability(groundIdInput: string | null, date: 
   const groundId = !groundIdInput || groundIdInput === DEFAULT_GROUND.id ? ground.id : groundIdInput;
   const { dateStr: todayStr, minutesOfDay: nowMinutes } = getIstNowParts();
 
-  const [dayBookings, windowSummary] = await Promise.all([
-    getActiveBookingsForDates(groundId, [date]),
-    getWindowAvailabilitySummary(groundId, date),
-  ]);
+  const windowSummary = await getWindowAvailabilitySummary(groundId, date, date);
+  const dayBookings = windowSummary.windowBookings.filter((b) => b.bookingDate === date);
   const slots = buildSlotsForDate(date, dayBookings, todayStr, nowMinutes);
 
   const hasBookedSlots = slots.some((s) => !s.available);

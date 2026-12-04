@@ -213,6 +213,10 @@ create table if not exists ground_admin_otps (
   booking_id text
 );
 
+create index if not exists idx_ground_bookings_ground_date on ground_bookings (ground_id, booking_date);
+create index if not exists idx_ground_checkouts_created_at on ground_checkouts (created_at);
+create index if not exists idx_ground_admin_otps_code_status on ground_admin_otps (code, status);
+
 -- RLS
 alter table profiles enable row level security;
 alter table documents enable row level security;

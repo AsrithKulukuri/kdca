@@ -3,10 +3,20 @@ import { supabaseAdmin } from "@/lib/supabase/admin";
 
 // GET - Fetch news updates
 export async function GET(req: Request) {
-  try {
-    const { searchParams } = new URL(req.url);
-    const admin = searchParams.get("admin") === "true";
+  const { searchParams } = new URL(req.url);
+  const admin = searchParams.get("admin") === "true";
 
+  const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL || "";
+  if (
+    !supabaseUrl ||
+    supabaseUrl.includes("placeholder") ||
+    (process.env.NODE_ENV !== "production" &&
+      Date.now() < ((globalThis as { __kdcaSupabaseSkipUntil?: number }).__kdcaSupabaseSkipUntil || 0))
+  ) {
+    return NextResponse.json({ success: true, news: [] });
+  }
+
+  try {
     let query = supabaseAdmin
       .from("news_updates")
       .select("*")
@@ -22,9 +32,21 @@ export async function GET(req: Request) {
 
     if (error) throw error;
 
-    return NextResponse.json({ success: true, news: data });
-  } catch (error: any) {
-    return NextResponse.json({ error: error.message || "Failed to fetch news" }, { status: 500 });
+    return NextResponse.json(
+      { success: true, news: data || [] },
+      admin
+        ? undefined
+        : { headers: { "Cache-Control": "public, s-maxage=60, stale-while-revalidate=300" } }
+    );
+  } catch (error: unknown) {
+    const msg = error instanceof Error ? error.message.toLowerCase() : "";
+    if (process.env.NODE_ENV !== "production" || msg.includes("fetch failed") || msg.includes("aborted")) {
+      return NextResponse.json({ success: true, news: [] });
+    }
+    return NextResponse.json(
+      { error: error instanceof Error ? error.message : "Failed to fetch news" },
+      { status: 500 }
+    );
   }
 }
 
@@ -54,8 +76,9 @@ export async function POST(req: Request) {
     if (error) throw error;
 
     return NextResponse.json({ success: true, news: data });
-  } catch (error: any) {
-    return NextResponse.json({ error: error.message || "Failed to create news" }, { status: 500 });
+  } catch (error: unknown) {
+    const msg = error instanceof Error ? error.message : "Failed to create news";
+    return NextResponse.json({ error: msg }, { status: 500 });
   }
 }
 
@@ -86,8 +109,9 @@ export async function PATCH(req: Request) {
     if (error) throw error;
 
     return NextResponse.json({ success: true, news: data });
-  } catch (error: any) {
-    return NextResponse.json({ error: error.message || "Failed to update news" }, { status: 500 });
+  } catch (error: unknown) {
+    const msg = error instanceof Error ? error.message : "Failed to update news";
+    return NextResponse.json({ error: msg }, { status: 500 });
   }
 }
 
@@ -109,7 +133,8 @@ export async function DELETE(req: Request) {
     if (error) throw error;
 
     return NextResponse.json({ success: true, message: "News deleted successfully" });
-  } catch (error: any) {
-    return NextResponse.json({ error: error.message || "Failed to delete news" }, { status: 500 });
+  } catch (error: unknown) {
+    const msg = error instanceof Error ? error.message : "Failed to delete news";
+    return NextResponse.json({ error: msg }, { status: 500 });
   }
 }
