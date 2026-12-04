@@ -104,14 +104,17 @@ export async function POST(req: Request) {
     const smtpConfigured = isSmtpConfigured();
     console.error("[OTP] Production email delivery failed:", {
       smtpConfigured,
+      safeHint: mailResult.safeHint,
       error: mailResult.error,
     });
 
     return NextResponse.json(
       {
         error: smtpConfigured
-          ? "Email delivery service failed. Please verify SMTP credentials or try again shortly."
-          : "Email SMTP service is not configured on this deployment (missing SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_PASS, or SMTP_FROM).",
+          ? mailResult.safeHint ||
+            "Email delivery service failed. Please verify SMTP credentials or try again shortly."
+          : mailResult.safeHint ||
+            "Email SMTP service is not configured on this deployment (missing SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_PASS, or SMTP_FROM).",
       },
       { status: 502 }
     );

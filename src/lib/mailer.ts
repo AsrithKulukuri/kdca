@@ -12,6 +12,7 @@ export interface SendMailResult {
   provider?: "smtp";
   messageId?: string;
   error?: string;
+  safeHint?: string;
 }
 
 interface SmtpSettings {
@@ -24,58 +25,102 @@ interface SmtpSettings {
   from: string;
 }
 
-declare global {
-  var __kdcaSmtpPoolCache:
-    | { key: string; transporter: Transporter }
-    | undefined;
+/** Trim whitespace/newlines and accidental surrounding quotes pasted into deployment env UIs. */
+function cleanEnvValue(raw: string | undefined): string {
+  const trimmed = (raw || "").trim();
+  if (
+    trimmed.length >= 2 &&
+    ((trimmed.startsWith('"') && trimmed.endsWith('"')) ||
+      (trimmed.startsWith("'") && trimmed.endsWith("'")))
+  ) {
+    return trimmed.slice(1, -1).trim();
+  }
+  return trimmed;
 }
 
-function buildSmtpTransport(smtp: SmtpSettings, pooled: boolean): Transporter {
+function extractEmailAddress(raw: string): string {
+  const match = raw.match(/<([^>]+)>/);
+  return (match ? match[1] : raw).trim().toLowerCase();
+}
+
+function formatSafeSmtpHint(err: unknown): string {
+  const e = err as { code?: unknown; responseCode?: unknown; command?: unknown; message?: unknown } | null;
+  const code = typeof e?.code === "string" ? e.code : "";
+  const responseCode = typeof e?.responseCode === "number" ? e.responseCode : 0;
+  const command = typeof e?.command === "string" ? e.command : "";
+  const msg = typeof e?.message === "string" ? e.message.toLowerCase() : "";
+
+  if (responseCode === 535 || code === "EAUTH" || msg.includes("authentication failed") || msg.includes("invalid login")) {
+    return "SMTP authentication failed (535/EAUTH). Verify SMTP_USER and SMTP_PASS in deployment environment variables.";
+  }
+  if (
+    responseCode === 553 ||
+    responseCode === 550 ||
+    command === "MAIL FROM" ||
+    msg.includes("sender address rejected") ||
+    msg.includes("not owned by user")
+  ) {
+    return "SMTP sender address rejected (553/550). Set SMTP_FROM to match your authenticated SMTP_USER mailbox.";
+  }
+  if (
+    code === "EPROTO" ||
+    code.startsWith("ERR_SSL") ||
+    code.startsWith("ERR_TLS") ||
+    msg.includes("wrong version number") ||
+    msg.includes("certificate")
+  ) {
+    return "SMTP TLS/port mismatch. Use SMTP_PORT=465 with SMTP_SECURE=true, or SMTP_PORT=587 with SMTP_SECURE=false.";
+  }
+  if (code === "ETIMEDOUT" || code === "EDNS" || msg.includes("timed out") || msg.includes("greeting never received")) {
+    return "SMTP connection timed out. Check SMTP_HOST/SMTP_PORT or outbound SMTP connectivity from the deployment host.";
+  }
+  if (code === "ECONNREFUSED" || code === "ECONNRESET" || code === "ENOTFOUND" || code === "EAI_AGAIN" || code === "ESOCKET") {
+    return `SMTP network error (${code}). Check SMTP_HOST and SMTP_PORT in deployment environment variables.`;
+  }
+
+  const tag = [code, responseCode ? String(responseCode) : "", command].filter(Boolean).join("/") || "UNKNOWN";
+  return `SMTP delivery error (${tag}). Check server logs for details.`;
+}
+
+function buildSmtpTransport(smtp: SmtpSettings): Transporter {
   return nodemailer.createTransport({
     ...(smtp.service ? { service: smtp.service } : { host: smtp.host }),
     port: smtp.port,
     secure: smtp.secure,
-    ...(pooled ? { pool: true, maxConnections: 3, maxMessages: 100 } : { pool: false }),
+    pool: false,
     connectionTimeout: 6000,
     greetingTimeout: 6000,
-    socketTimeout: 10000,
+    socketTimeout: 8500,
+    dnsTimeout: 3500,
+    ...(smtp.host ? { tls: { servername: smtp.host } } : {}),
     ...(smtp.user ? { auth: { user: smtp.user, pass: smtp.pass } } : {}),
   });
 }
 
-function getPooledTransporter(smtp: SmtpSettings): Transporter {
-  const cacheKey = `${smtp.host}|${smtp.service}|${smtp.port}|${smtp.secure}|${smtp.user}|${smtp.pass}`;
-  if (globalThis.__kdcaSmtpPoolCache?.key === cacheKey) {
-    return globalThis.__kdcaSmtpPoolCache.transporter;
-  }
-
-  globalThis.__kdcaSmtpPoolCache?.transporter.close();
-
-  const transporter = buildSmtpTransport(smtp, true);
-  globalThis.__kdcaSmtpPoolCache = { key: cacheKey, transporter };
-  return transporter;
-}
-
 function getSmtpSettings(): SmtpSettings | null {
-  const host = (process.env.SMTP_HOST || "").trim();
-  const service = (process.env.SMTP_SERVICE || "").trim();
+  const host = cleanEnvValue(process.env.SMTP_HOST);
+  const service = cleanEnvValue(process.env.SMTP_SERVICE);
 
   if (!host && !service) {
     return null;
   }
 
-  const secureEnv = (process.env.SMTP_SECURE || "").trim().toLowerCase();
-  const portRaw = (process.env.SMTP_PORT || "").trim();
-  const port = portRaw ? Number(portRaw) : secureEnv === "true" ? 465 : 587;
+  const secureEnv = cleanEnvValue(process.env.SMTP_SECURE).toLowerCase();
+  const portRaw = cleanEnvValue(process.env.SMTP_PORT);
+  const parsedPort = portRaw ? Number(portRaw) : Number.NaN;
+  const port = Number.isFinite(parsedPort) && parsedPort > 0 ? parsedPort : secureEnv === "true" ? 465 : 587;
+  // Enforce protocol-consistent TLS for standard SMTP ports (465=implicit TLS, 587=STARTTLS)
   const secure =
-    secureEnv === "true" ? true : secureEnv === "false" ? false : port === 465;
+    port === 465 ? true : port === 587 ? false : secureEnv === "true";
 
-  const user = (process.env.SMTP_USER || "").trim();
-  const pass = (process.env.SMTP_PASS || "").trim();
+  const user = cleanEnvValue(process.env.SMTP_USER);
+  const pass = cleanEnvValue(process.env.SMTP_PASS);
   const from =
-    (process.env.SMTP_FROM || process.env.SMTP_FROM_EMAIL || "").trim() ||
+    cleanEnvValue(process.env.SMTP_FROM) ||
+    cleanEnvValue(process.env.SMTP_FROM_EMAIL) ||
     user ||
-    (process.env.SENDGRID_FROM_EMAIL || process.env.RESEND_FROM_EMAIL || "").trim() ||
+    cleanEnvValue(process.env.SENDGRID_FROM_EMAIL) ||
+    cleanEnvValue(process.env.RESEND_FROM_EMAIL) ||
     "KDCA <noreply@kdca.org.in>";
 
   return { host, service, port, secure, user, pass, from };
@@ -84,6 +129,25 @@ function getSmtpSettings(): SmtpSettings | null {
 export function isSmtpConfigured(): boolean {
   const smtp = getSmtpSettings();
   return Boolean(smtp && (!smtp.user || smtp.pass));
+}
+
+async function sendWithTimeout(
+  transporter: Transporter,
+  mail: { from: string; to: string; subject: string; html: string },
+  timeoutMs = 9000
+): Promise<{ messageId?: string }> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeoutPromise = new Promise<never>((_resolve, reject) => {
+    timer = setTimeout(() => {
+      reject(Object.assign(new Error(`SMTP request timed out after ${timeoutMs}ms.`), { code: "ETIMEDOUT" }));
+    }, timeoutMs);
+  });
+
+  try {
+    return await Promise.race([transporter.sendMail(mail), timeoutPromise]);
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
 }
 
 /**
@@ -97,6 +161,8 @@ export async function sendTransactionalEmail(input: SendMailInput): Promise<Send
       success: false,
       error:
         "SMTP server is not configured. Set SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_PASS, and SMTP_FROM in .env.local or deployment environment variables.",
+      safeHint:
+        "SMTP server is not configured (missing SMTP_HOST or SMTP_SERVICE in deployment environment variables).",
     };
   }
 
@@ -105,33 +171,40 @@ export async function sendTransactionalEmail(input: SendMailInput): Promise<Send
       success: false,
       provider: "smtp",
       error: "SMTP_PASS is empty. Set the mailbox password in .env.local or deployment environment variables.",
+      safeHint: "SMTP_PASS is empty in deployment environment variables.",
     };
   }
 
-  // Serverless functions freeze between invocations; avoid stale pooled TCP sockets on Vercel/Lambda
-  const isServerless = Boolean(process.env.VERCEL || process.env.AWS_LAMBDA_FUNCTION_NAME);
-  const transporter = isServerless ? buildSmtpTransport(smtp, false) : getPooledTransporter(smtp);
+  // Fresh connection per send avoids stale pooled TCP sockets across NAT timeouts or frozen serverless containers
+  const transporter = buildSmtpTransport(smtp);
 
   try {
-    const mailPromise = transporter.sendMail({
-      from: smtp.from,
-      to: input.to,
-      subject: input.subject,
-      html: input.html,
-    });
-
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const timeoutPromise = new Promise<never>((_resolve, reject) => {
-      timer = setTimeout(() => {
-        reject(new Error("SMTP request timed out after 11s."));
-      }, 11000);
-    });
-
     let info: { messageId?: string };
     try {
-      info = await Promise.race([mailPromise, timeoutPromise]);
-    } finally {
-      if (timer) clearTimeout(timer);
+      info = await sendWithTimeout(transporter, {
+        from: smtp.from,
+        to: input.to,
+        subject: input.subject,
+        html: input.html,
+      });
+    } catch (firstErr: unknown) {
+      const hint = formatSafeSmtpHint(firstErr);
+      const isSenderMismatch =
+        hint.includes("553/550") &&
+        smtp.user.includes("@") &&
+        extractEmailAddress(smtp.from) !== smtp.user.toLowerCase();
+
+      if (!isSenderMismatch) {
+        throw firstErr;
+      }
+
+      // Retry once using authenticated mailbox address if SMTP_FROM domain was rejected
+      info = await sendWithTimeout(transporter, {
+        from: `KDCA <${smtp.user}>`,
+        to: input.to,
+        subject: input.subject,
+        html: input.html,
+      });
     }
 
     return {
@@ -140,22 +213,22 @@ export async function sendTransactionalEmail(input: SendMailInput): Promise<Send
       messageId: info.messageId,
     };
   } catch (err: unknown) {
-    if (!isServerless) {
-      // Reset cached pool on failure so a broken socket isn't reused
-      globalThis.__kdcaSmtpPoolCache?.transporter.close();
-      globalThis.__kdcaSmtpPoolCache = undefined;
-    }
     const msg = err instanceof Error ? err.message : "SMTP delivery failed";
-    console.error("SMTP email error:", err);
+    const safeHint = formatSafeSmtpHint(err);
+    console.error("SMTP email error:", {
+      safeHint,
+      code: (err as { code?: unknown } | null)?.code,
+      responseCode: (err as { responseCode?: unknown } | null)?.responseCode,
+      command: (err as { command?: unknown } | null)?.command,
+    });
     return {
       success: false,
       provider: "smtp",
       error: `SMTP error: ${msg}`,
+      safeHint,
     };
   } finally {
-    if (isServerless) {
-      transporter.close();
-    }
+    transporter.close();
   }
 }
 
