@@ -9,20 +9,19 @@ const APP_URL = process.env.NEXT_PUBLIC_APP_URL || "https://kdca.org.in";
 export const metadata: Metadata = {
   metadataBase: new URL(APP_URL),
   title: {
-    default: "KDCA — Khammam District Cricket Association",
+    default: "KDCA — New Khammam District Cricket Association",
     template: "%s | KDCA",
   },
   description:
-    "Official registration portal for Khammam District Cricket Association (KDCA), affiliated by Hyderabad Cricket Association (HCA). Register now to join elite coaching programs, selection trials, and HCA tournament pathways.",
+    "Official registration portal for New Khammam District Cricket Association (KDCA). Register now to join elite coaching programs, selection trials, and competitive tournament pathways.",
   keywords: [
-    "Khammam District Cricket Association",
+    "New Khammam District Cricket Association",
     "KDCA",
     "cricket registration",
-    "Hyderabad Cricket Association",
-    "HCA trials",
+    "district cricket trials",
     "Telangana cricket",
     "cricket academy Khammam",
-    "Ranji Trophy trials",
+    "cricket coaching Khammam",
   ],
   authors: [{ name: "KDCA Administration", url: APP_URL }],
   robots: {
@@ -40,24 +39,24 @@ export const metadata: Metadata = {
     type: "website",
     locale: "en_IN",
     url: APP_URL,
-    siteName: "Khammam District Cricket Association",
-    title: "KDCA — Khammam District Cricket Association",
+    siteName: "New Khammam District Cricket Association",
+    title: "KDCA — New Khammam District Cricket Association",
     description:
-      "Official registration portal for KDCA. Register for elite coaching, selection trials, and HCA tournament pathways.",
+      "Official registration portal for New Khammam District Cricket Association (KDCA). Register for elite coaching, selection trials, and tournament pathways.",
     images: [
       {
         url: "/og-image.png",
         width: 1200,
         height: 630,
-        alt: "KDCA — Khammam District Cricket Association",
+        alt: "KDCA — New Khammam District Cricket Association",
       },
     ],
   },
   twitter: {
     card: "summary_large_image",
-    title: "KDCA — Khammam District Cricket Association",
+    title: "KDCA — New Khammam District Cricket Association",
     description:
-      "Official registration portal for KDCA. Register for elite coaching, selection trials, and HCA tournament pathways.",
+      "Official registration portal for New Khammam District Cricket Association (KDCA). Register for elite coaching, selection trials, and tournament pathways.",
     images: ["/og-image.png"],
   },
 };

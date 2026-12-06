@@ -340,7 +340,7 @@ export default function PlayerDetail({ params }: { params: any }) {
         <div className="hidden print:block print:absolute print:inset-0 print:bg-white print:text-black font-sans p-10">
           <div className="w-[300px] h-[480px] mx-auto border-[3px] border-amber-600 rounded-lg p-5 relative flex flex-col justify-between items-center text-center shadow-lg bg-slate-50">
             <div className="absolute top-0 inset-x-0 h-16 bg-[#3D0009] text-amber-500 rounded-t-md flex flex-col items-center justify-center">
-              <span className="font-serif text-sm font-bold tracking-[1.5px] text-white">KHAMMAM DISTRICT CRICKET ASSOC</span>
+              <span className="font-serif text-[10px] leading-tight font-bold tracking-[1.2px] text-white text-center px-2">NEW KHAMMAM DISTRICT CRICKET ASSOCIATION</span>
               <span className="text-[9px] text-amber-400 uppercase tracking-[2px] font-bold">OFFICIAL ATHLETE PASS</span>
             </div>
             <div className="w-24 h-24 rounded-full border-2 border-[#C9A84C] overflow-hidden mt-16 shadow-inner bg-slate-200 flex items-center justify-center">

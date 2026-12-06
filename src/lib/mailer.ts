@@ -154,7 +154,7 @@ function getSmtpSettings(): SmtpSettings | null {
     user ||
     cleanEnvValue(process.env.SENDGRID_FROM_EMAIL) ||
     cleanEnvValue(process.env.RESEND_FROM_EMAIL) ||
-    "KDCA <noreply@kdca.org.in>";
+    "KDCA <kdca@kdcacric.com>";
 
   return { host, service, port, secure, user, pass, from };
 }
@@ -167,7 +167,7 @@ function getSendGridConfig(): { apiKey: string; from: string } | null {
     cleanEnvValue(process.env.SMTP_FROM) ||
     cleanEnvValue(process.env.SMTP_USER) ||
     cleanEnvValue(process.env.RESEND_FROM_EMAIL) ||
-    "KDCA <noreply@kdca.org.in>";
+    "KDCA <kdca@kdcacric.com>";
   return { apiKey, from };
 }
 
@@ -178,7 +178,7 @@ function getResendConfig(): { apiKey: string; from: string } | null {
     cleanEnvValue(process.env.RESEND_FROM_EMAIL) ||
     cleanEnvValue(process.env.SMTP_FROM) ||
     cleanEnvValue(process.env.SMTP_USER) ||
-    "KDCA <noreply@kdca.org.in>";
+    "KDCA <kdca@kdcacric.com>";
   return { apiKey, from };
 }
 

@@ -2,8 +2,8 @@ import React from 'react';
 
 export default function TermsPage() {
   return (
-    <div className="min-h-screen bg-[#050001] py-16 px-5 md:px-10">
-      <div className="max-w-4xl mx-auto bg-[#0a0a0a] p-8 md:p-12 rounded-xl border border-white/10 shadow-2xl">
+    <div className="min-h-screen bg-[#050001] py-10 sm:py-16 px-4 sm:px-5 md:px-10">
+      <div className="max-w-4xl mx-auto bg-[#0a0a0a] p-5 sm:p-8 md:p-12 rounded-xl border border-white/10 shadow-2xl">
         <div className="mb-12 text-center">
           <h1 className="text-3xl md:text-4xl font-sans uppercase tracking-[2px] text-gold mb-4">Terms and Conditions</h1>
           <p className="text-xs text-text-muted font-sans">Last updated: {new Date().toLocaleDateString()}</p>
@@ -11,7 +11,7 @@ export default function TermsPage() {
         
         <div className="space-y-10 text-[14px] md:text-[15px] text-white/80 font-sans leading-[1.8]">
           <p>
-            Welcome to the official website of the Khammam District Cricket Association (KDCA). By accessing our website and utilizing our services, you agree to comply with and be bound by the following Terms & Conditions. Please review them carefully.
+            Welcome to the official website of the New Khammam District Cricket Association (KDCA). By accessing our website and utilizing our services, you agree to comply with and be bound by the following Terms & Conditions. Please review them carefully.
           </p>
 
           <section>
@@ -77,9 +77,9 @@ export default function TermsPage() {
             <h2 className="text-[16px] tracking-[1px] uppercase text-gold mb-4">8. Contact Information</h2>
             <p className="mb-3">For any questions regarding these Terms & Conditions, please contact us at:</p>
             <ul className="list-disc pl-5 space-y-2 text-text-muted">
-              <li><strong className="text-white">Email:</strong> info@kdca.org.in</li>
-              <li><strong className="text-white">Phone:</strong> +91 40 1234 5678</li>
-              <li><strong className="text-white">Address:</strong> Khammam District Cricket Association (KDCA), Khammam, Telangana, India.</li>
+              <li><strong className="text-white">Email:</strong> <a href="mailto:kdca@kdcacric.com" className="text-gold hover:underline inline-block py-0.5 break-all">kdca@kdcacric.com</a></li>
+              <li><strong className="text-white">Phone:</strong> <a href="tel:+919849292125" className="text-gold hover:underline inline-block py-0.5">+91 98492 92125</a></li>
+              <li><strong className="text-white">Address:</strong> New Khammam District Cricket Association (KDCA), Khammam, Telangana, India.</li>
             </ul>
           </section>
         </div>

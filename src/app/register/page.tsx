@@ -53,7 +53,7 @@ export default function RegisterPage() {
 
         {/* Footer note */}
         <p className="text-[10px] text-text-muted text-center font-sans mt-8 flex items-center justify-center gap-1.5 uppercase tracking-[1px]">
-          <ShieldCheck size={12} className="text-gold/60" /> Affiliated by Hyderabad Cricket Association
+          <ShieldCheck size={12} className="text-gold/60" /> New Khammam District Cricket Association
         </p>
       </div>
     </div>

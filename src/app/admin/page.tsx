@@ -78,7 +78,7 @@ export default function AdminLogin() {
           <h1 className="text-2xl sm:text-3xl text-white font-normal mb-2 uppercase tracking-[1px]">
             Admin <span className="text-gold">Portal</span>
           </h1>
-          <p className="text-[10px] text-gold font-sans tracking-[2px] sm:tracking-[2.5px] uppercase">Khammam District Cricket Association</p>
+          <p className="text-[10px] text-gold font-sans tracking-[2px] sm:tracking-[2.5px] uppercase">New Khammam District Cricket Association</p>
         </div>
 
         <div className="bg-[#0f0005] border border-gold/15 p-5 sm:p-8 rounded-sm shadow-2xl relative">

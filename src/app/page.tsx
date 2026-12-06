@@ -5,6 +5,7 @@ import Link from "next/link";
 import { supabase } from "@/lib/supabase/client";
 import { getPlayerById } from "@/lib/db";
 import { CheckCircle, XCircle, Info, Search, Calendar } from "lucide-react";
+import GroundBookingPopup from "@/components/home/GroundBookingPopup";
 
 interface NewsItem {
   id: string;
@@ -122,6 +123,7 @@ export default function Home() {
 
   return (
     <>
+      <GroundBookingPopup />
       {/* Hero Section */}
       <div className="bg-maroon-dark min-h-[580px] flex items-center relative overflow-hidden px-5 md:px-10">
         <div className="absolute inset-0 bg-gradient-to-br from-maroon-dark via-maroon to-[#1a0005]" />
@@ -136,44 +138,40 @@ export default function Home() {
         <div className="relative z-10 w-full max-w-3xl">
           <div className="flex items-center gap-2.5 text-[11px] tracking-[3px] text-gold font-sans uppercase mb-5">
             <span className="block w-[30px] h-px bg-gold" />
-            Khammam District Cricket Association
+            New Khammam District Cricket Association
           </div>
           <h1 className="text-4xl md:text-[54px] leading-[1.1] text-white mb-4 font-normal">
             Where Champions<br />Begin Their <span className="text-gold">Journey</span>
           </h1>
           <p className="text-[15px] text-text-light leading-[1.7] mb-9 font-sans max-w-md">
-            Official registration portal for Khammam District Cricket Association (KDCA), affiliated by Hyderabad Cricket Association (HCA). Register now to join elite coaching programs, selection trials, and HCA tournament pathways.
+            Official registration portal for New Khammam District Cricket Association (KDCA). Register now to join elite coaching programs, selection trials, and competitive tournament pathways.
           </p>
-          <div className="flex flex-col sm:flex-row gap-4 items-start sm:items-center">
+          <div className="flex flex-col sm:flex-row gap-3.5 sm:gap-4 items-stretch sm:items-center w-full sm:w-auto">
             {isRegistered ? (
-              <Link href="/dashboard?my=true">
-                <button className="btn-primary">My profile</button>
+              <Link href="/dashboard?my=true" className="w-full sm:w-auto">
+                <button className="btn-primary w-full sm:w-auto">My profile</button>
               </Link>
             ) : (
-              <Link href="/register">
-                <button className="btn-primary">Register as player</button>
+              <Link href="/register" className="w-full sm:w-auto">
+                <button className="btn-primary w-full sm:w-auto">Register as player</button>
               </Link>
             )}
-            <Link href="/dashboard?my=true">
-              <button className="btn-outline">Membership status</button>
+            <Link href="/dashboard?my=true" className="w-full sm:w-auto">
+              <button className="btn-outline w-full sm:w-auto">Membership status</button>
             </Link>
           </div>
         </div>
       </div>
 
       {/* Stats Bar */}
-      <div className="bg-[#0f0005] border-y border-gold/15 py-7 px-5 md:px-10 grid grid-cols-2 md:grid-cols-4 gap-y-6">
-        <div className="text-center px-5 border-r border-white/5 last:border-0 md:border-r">
-          <div className="text-3xl md:text-4xl text-gold font-normal leading-none mb-1.5">5,800+</div>
+      <div className="bg-[#0f0005] border-y border-gold/15 py-7 px-5 md:px-10 grid grid-cols-1 sm:grid-cols-3 gap-y-6">
+        <div className="text-center px-5 border-b sm:border-b-0 sm:border-r border-white/5 pb-5 sm:pb-0">
+          <div className="text-3xl md:text-4xl text-gold font-normal leading-none mb-1.5">1,000+</div>
           <div className="text-[11px] tracking-[2px] text-text-muted uppercase font-sans">Registered players</div>
         </div>
-        <div className="text-center px-5 border-r-0 border-white/5 md:border-r">
+        <div className="text-center px-5 border-b sm:border-b-0 sm:border-r border-white/5 pb-5 sm:pb-0">
           <div className="text-3xl md:text-4xl text-gold font-normal leading-none mb-1.5">13</div>
           <div className="text-[11px] tracking-[2px] text-text-muted uppercase font-sans">Age groups (U14–Sr)</div>
-        </div>
-        <div className="text-center px-5 border-r border-white/5 last:border-0 md:border-r">
-          <div className="text-3xl md:text-4xl text-gold font-normal leading-none mb-1.5">120+</div>
-          <div className="text-[11px] tracking-[2px] text-text-muted uppercase font-sans">Certified coaches</div>
         </div>
         <div className="text-center px-5">
           <div className="text-3xl md:text-4xl text-gold font-normal leading-none mb-1.5">18</div>
@@ -215,10 +213,10 @@ export default function Home() {
         
         <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-[1px] bg-gold/10 mt-10 max-w-6xl mx-auto">
           {[
-            { id: 'RK', name: 'Ravi Kumar', role: 'Head coach', exp: '22 years experience' },
-            { id: 'SP', name: 'Srikanth Pal', role: 'Batting coach', exp: 'Former Ranji player' },
-            { id: 'MR', name: 'Mohammed Rafi', role: 'Bowling coach', exp: '18 years experience' },
-            { id: 'PD', name: 'Priya Devi', role: "Women's head coach", exp: 'Former India U-23' }
+            { id: 'DP', name: 'Divya Prakash', role: 'Head coach', exp: '15 years experience' },
+            { id: 'TA', name: 'Turabali', role: 'Batting coach', exp: '20 years experience' },
+            { id: 'MA', name: 'MD Asif Ali', role: 'Coach', exp: '10 years experience' },
+            { id: 'SH', name: 'Shivaa', role: 'Coach', exp: '10 years experience' }
           ].map((coach, i) => (
             <div key={i} className="bg-[#0f0005] p-7 text-center">
               <div className="w-[72px] h-[72px] rounded-full mx-auto mb-4 bg-gradient-to-br from-maroon to-maroon-light border-2 border-gold/30 flex items-center justify-center text-2xl text-gold font-sans font-bold">
@@ -338,12 +336,12 @@ export default function Home() {
                   </div>
 
                   {/* 7 Day check grid */}
-                  <div className="md:col-span-2 bg-[#050001] border border-white/5 p-5 rounded-sm flex flex-col justify-between font-sans">
+                  <div className="md:col-span-2 bg-[#050001] border border-white/5 p-3.5 sm:p-5 rounded-sm flex flex-col justify-between font-sans">
                     <div>
                       <span className="text-[10px] text-gold uppercase tracking-[1px] font-bold block mb-3">Weekly Check-in Log (Last 7 Days)</span>
-                      <div className="grid grid-cols-7 gap-2">
+                      <div className="grid grid-cols-7 gap-1 sm:gap-2">
                         {attendanceData.weekLog.map((item, idx) => (
-                          <div key={idx} className="bg-[#0a0003] p-2.5 border border-white/5 rounded-sm flex flex-col items-center">
+                          <div key={idx} className="bg-[#0a0003] p-1.5 sm:p-2.5 border border-white/5 rounded-sm flex flex-col items-center">
                             <span className="text-[10px] text-text-light font-bold">{item.day}</span>
                             <span className="text-[8px] text-text-muted mt-0.5">{item.date}</span>
                             <div className="mt-2.5">

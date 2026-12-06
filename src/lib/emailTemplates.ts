@@ -112,11 +112,11 @@ export function approvalTemplate(
   <div class="container">
     <div class="header">
       <h1>KDCA Platform</h1>
-      <p>Khammam District Cricket Association</p>
+      <p>New Khammam District Cricket Association</p>
     </div>
     <div class="content">
       <h2>Congratulations, ${name}!</h2>
-      <p>We are pleased to inform you that your player registration with the <strong>Khammam District Cricket Association (KDCA)</strong> has been approved.</p>
+      <p>We are pleased to inform you that your player registration with the <strong>New Khammam District Cricket Association (KDCA)</strong> has been approved.</p>
       <p>Below are your official registration details. You are now officially recognized in the KDCA player roster.</p>
       
       <div class="player-details">
@@ -145,7 +145,7 @@ export function approvalTemplate(
       <p>Please carry this QR pass (either printed or on your mobile device) to all official selection trials, nets, and KDCA tournaments.</p>
     </div>
     <div class="footer">
-      <p>&copy; ${new Date().getFullYear()} Khammam District Cricket Association. All rights reserved.</p>
+      <p>&copy; ${new Date().getFullYear()} New Khammam District Cricket Association. All rights reserved.</p>
       <p><a href="https://kdca.org.in">kdca.org.in</a> | Official Player Portal</p>
     </div>
   </div>
@@ -254,11 +254,11 @@ export function rejectionTemplate(
   <div class="container">
     <div class="header">
       <h1>KDCA Platform</h1>
-      <p>Khammam District Cricket Association</p>
+      <p>New Khammam District Cricket Association</p>
     </div>
     <div class="content">
       <h2>Dear ${name},</h2>
-      <p>Thank you for submitting your player registration to the <strong>Khammam District Cricket Association (KDCA)</strong>.</p>
+      <p>Thank you for submitting your player registration to the <strong>New Khammam District Cricket Association (KDCA)</strong>.</p>
       <p>Upon reviewing your submitted details and uploaded documentation, we regret to inform you that your registration could not be approved at this time due to the following reason:</p>
       
       <div class="reason-box">
@@ -275,7 +275,7 @@ export function rejectionTemplate(
       <p>For any queries or further assistance, please contact the KDCA administration desk.</p>
     </div>
     <div class="footer">
-      <p>&copy; ${new Date().getFullYear()} Khammam District Cricket Association. All rights reserved.</p>
+      <p>&copy; ${new Date().getFullYear()} New Khammam District Cricket Association. All rights reserved.</p>
       <p><a href="https://kdca.org.in">kdca.org.in</a> | Official Player Portal</p>
     </div>
   </div>
@@ -396,7 +396,7 @@ export function campApprovalTemplate(
   <div class="container">
     <div class="header">
       <h1>KDCA Summer Camp</h1>
-      <p>Khammam District Cricket Association</p>
+      <p>New Khammam District Cricket Association</p>
     </div>
     <div class="content">
       <h2>Welcome to the Elite Training Camp, ${name}!</h2>
@@ -430,7 +430,7 @@ export function campApprovalTemplate(
       <p>Prepare to train hard and elevate your game!</p>
     </div>
     <div class="footer">
-      <p>&copy; ${new Date().getFullYear()} Khammam District Cricket Association. All rights reserved.</p>
+      <p>&copy; ${new Date().getFullYear()} New Khammam District Cricket Association. All rights reserved.</p>
       <p><a href="https://kdca.org.in">kdca.org.in</a> | Summer Training Camp</p>
     </div>
   </div>

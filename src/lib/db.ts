@@ -69,10 +69,10 @@ export async function getSystemSettings(): Promise<SystemSettings> {
   if (error || !data) {
     return {
       campFee: 2000,
-      playerApprovedWhatsappTemplate: 'Hi [Name] 🏏 Your KDCA registration is APPROVED!\nPlayer ID: [ID] | Role: [Role] | Age Group: [AgeGroup]\nYour QR code is attached. Carry it to all KDCA events.\n— Khammam District Cricket Association',
-      playerApprovedEmailTemplate: 'Dear [Name],\n\nYour KDCA player registration has been approved.\nPlayer ID: [ID] | Role: [Role] | Age Group: [AgeGroup]\n\nPlease find your QR code attached. Carry this QR code to all official selection trials and match sessions.\n\nBest regards,\nKhammam District Cricket Association',
-      playerRejectedWhatsappTemplate: 'Hi [Name], your KDCA registration was not approved.\nReason: [Reason]\nRe-register with correct details: [Link]\n— Khammam District Cricket Association',
-      playerRejectedEmailTemplate: 'Dear [Name],\n\nWe regret to inform you that your KDCA player registration was not approved for the following reason:\n\n[Reason]\n\nYou can submit a fresh registration with corrected details.\n\nBest regards,\nKhammam District Cricket Association',
+      playerApprovedWhatsappTemplate: 'Hi [Name] 🏏 Your KDCA registration is APPROVED!\nPlayer ID: [ID] | Role: [Role] | Age Group: [AgeGroup]\nYour QR code is attached. Carry it to all KDCA events.\n— New Khammam District Cricket Association',
+      playerApprovedEmailTemplate: 'Dear [Name],\n\nYour KDCA player registration has been approved.\nPlayer ID: [ID] | Role: [Role] | Age Group: [AgeGroup]\n\nPlease find your QR code attached. Carry this QR code to all official selection trials and match sessions.\n\nBest regards,\nNew Khammam District Cricket Association',
+      playerRejectedWhatsappTemplate: 'Hi [Name], your KDCA registration was not approved.\nReason: [Reason]\nRe-register with correct details: [Link]\n— New Khammam District Cricket Association',
+      playerRejectedEmailTemplate: 'Dear [Name],\n\nWe regret to inform you that your KDCA player registration was not approved for the following reason:\n\n[Reason]\n\nYou can submit a fresh registration with corrected details.\n\nBest regards,\nNew Khammam District Cricket Association',
       campApprovedWhatsappTemplate: 'Hi [Name] ✅ Your Training Camp registration is CONFIRMED!\nCamp ID: [ID] | Payment: Verified via Razorpay\nShow your QR code at the camp entrance for attendance.\n— KDCA Training Camp',
       campApprovedEmailTemplate: 'Dear [Name],\n\nYour registration for the KDCA summer elite training camp is CONFIRMED!\n\nCamp ID: [ID]\nPayment: Verified via Razorpay\n\nPlease show the attached QR code at the entrance of the training facility for daily attendance validation.\n\nBest regards,\nKDCA Training Camp Admin Team'
     };
