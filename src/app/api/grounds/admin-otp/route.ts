@@ -31,6 +31,26 @@ export async function POST(req: Request) {
     }
 
     const body = await req.json();
+    let paidAmount: number | undefined;
+    if (body.paidAmount !== undefined && body.paidAmount !== null && body.paidAmount !== "") {
+      const parsedPaid = Number(body.paidAmount);
+      if (!Number.isFinite(parsedPaid) || parsedPaid < 0) {
+        return NextResponse.json(
+          { error: "Paid amount must be 0 or greater." },
+          { status: 400 }
+        );
+      }
+      paidAmount = Math.round(parsedPaid);
+    }
+
+    let totalAmount: number | undefined;
+    if (body.totalAmount !== undefined && body.totalAmount !== null && body.totalAmount !== "") {
+      const parsedTotal = Number(body.totalAmount);
+      if (Number.isFinite(parsedTotal) && parsedTotal >= 0) {
+        totalAmount = Math.round(parsedTotal);
+      }
+    }
+
     const otp = await generateAdminBookingOtp({
       createdBy: admin.fullName || admin.email,
       bookingRequestId: body.bookingRequestId,
@@ -38,11 +58,19 @@ export async function POST(req: Request) {
       playerPhone: body.playerPhone,
       bookingDate: body.bookingDate,
       slotSummary: body.slotSummary,
+      paidAmount,
+      totalAmount,
+      sendToCustomer: body.sendToCustomer !== false,
       notes: body.notes,
       ttlMinutes: Number(body.ttlMinutes) || 30,
     });
 
-    return NextResponse.json({ success: true, otp });
+    return NextResponse.json({
+      success: true,
+      otp,
+      whatsappSent: otp.whatsappSent,
+      emailSent: otp.emailSent,
+    });
   } catch (err: unknown) {
     const msg = err instanceof Error ? err.message : "Failed to generate booking OTP.";
     return NextResponse.json({ error: msg }, { status: 500 });

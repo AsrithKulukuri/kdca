@@ -366,7 +366,7 @@ function GroundPaymentContent() {
                 </span>
               </div>
               <div className="flex flex-wrap sm:flex-nowrap justify-between gap-2 border-t border-white/5 pt-2">
-                <span className="text-text-muted shrink-0">Balance Due at Venue</span>
+                <span className="text-text-muted shrink-0">To Be Paid (Balance Due)</span>
                 <span className="text-gold font-bold">
                   ₹{receipt.balanceDue.toLocaleString()}
                 </span>

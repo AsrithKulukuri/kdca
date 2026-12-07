@@ -13,6 +13,7 @@ import {
   RefreshCw,
   KeyRound,
   Phone,
+  X,
 } from "lucide-react";
 import toast from "react-hot-toast";
 import AdminNavbar from "@/components/admin/AdminNavbar";
@@ -97,6 +98,10 @@ export default function AdminBookingsPage() {
   const [otpCallerName, setOtpCallerName] = useState("");
   const [otpCallerPhone, setOtpCallerPhone] = useState("");
   const [otpNotes, setOtpNotes] = useState("");
+  const [otpPaidAmount, setOtpPaidAmount] = useState("");
+  const [otpModalRequest, setOtpModalRequest] = useState<PendingGroundCheckout | null>(null);
+  const [modalPaidAmount, setModalPaidAmount] = useState("0");
+  const [modalSendToCustomer, setModalSendToCustomer] = useState(true);
 
   // Filters
   const [filterGround, setFilterGround] = useState("");
@@ -187,14 +192,45 @@ export default function AdminBookingsPage() {
     };
   }, [session, fetchBookings]);
 
-  const handleGenerateOtp = async (request?: PendingGroundCheckout) => {
+  const openOtpModalForRequest = (request: PendingGroundCheckout) => {
+    setOtpModalRequest(request);
+    setModalPaidAmount("0");
+    setModalSendToCustomer(true);
+  };
+
+  const handleGenerateOtp = async (options?: {
+    request?: PendingGroundCheckout;
+    paidAmount?: number;
+    sendToCustomer?: boolean;
+  }) => {
+    const request = options?.request;
+    const rawAmountStr = request ? modalPaidAmount : otpPaidAmount;
+    const parsedPaid = rawAmountStr.trim() === "" ? 0 : Number(rawAmountStr);
+
+    if (!Number.isFinite(parsedPaid) || parsedPaid < 0) {
+      toast.error("Please enter a valid non-negative amount paid.");
+      return;
+    }
+    if (request && parsedPaid > request.totalPrice) {
+      toast.error(`Amount paid cannot exceed total ₹${request.totalPrice.toLocaleString("en-IN")}.`);
+      return;
+    }
+
+    const finalPaid = options?.paidAmount ?? Math.round(parsedPaid);
+
     setIsGeneratingOtp(true);
     try {
       const payload = request
-        ? { bookingRequestId: request.checkoutId }
+        ? {
+            bookingRequestId: request.checkoutId,
+            paidAmount: finalPaid,
+            totalAmount: request.totalPrice,
+            sendToCustomer: options?.sendToCustomer ?? true,
+          }
         : {
             playerName: otpCallerName.trim(),
             playerPhone: otpCallerPhone.trim(),
+            paidAmount: finalPaid,
             notes: otpNotes.trim(),
           };
       const res = await fetch("/api/grounds/admin-otp", {
@@ -204,11 +240,25 @@ export default function AdminBookingsPage() {
       });
       const data = await res.json();
       if (res.ok && data.success && data.otp) {
-        toast.success(`Generated OTP: ${data.otp.code}`);
-        if (!request) {
+        const channels = [
+          data.whatsappSent ? "WhatsApp" : "",
+          data.emailSent ? "Email" : "",
+        ]
+          .filter(Boolean)
+          .join(" & ");
+        toast.success(
+          channels
+            ? `Generated OTP: ${data.otp.code} · Sent to customer via ${channels}`
+            : `Generated OTP: ${data.otp.code}`
+        );
+        if (request) {
+          setOtpModalRequest(null);
+          setModalPaidAmount("0");
+        } else {
           setOtpCallerName("");
           setOtpCallerPhone("");
           setOtpNotes("");
+          setOtpPaidAmount("");
         }
         await fetchAdminOtps();
       } else {
@@ -591,7 +641,7 @@ export default function AdminBookingsPage() {
                     <button
                       type="button"
                       disabled={isGeneratingOtp}
-                      onClick={() => handleGenerateOtp(req)}
+                      onClick={() => openOtpModalForRequest(req)}
                       className="btn-primary w-full sm:w-auto text-[10px] px-3.5 py-2.5 sm:py-2 min-h-[40px] shrink-0"
                     >
                       Generate OTP
@@ -607,7 +657,7 @@ export default function AdminBookingsPage() {
             <div className="text-[10px] text-gold uppercase tracking-[1px] font-bold flex items-center gap-1.5">
               <ShieldCheck size={12} /> Generate New Booking OTP (Any Caller)
             </div>
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
               <input
                 type="text"
                 value={otpCallerName}
@@ -621,6 +671,15 @@ export default function AdminBookingsPage() {
                 value={otpCallerPhone}
                 onChange={(e) => setOtpCallerPhone(e.target.value)}
                 placeholder="Caller phone (optional)"
+                className="bg-[#0a0003] border border-gold/20 rounded-sm px-3 py-2.5 sm:py-2 text-base sm:text-xs text-white focus:outline-none focus:border-gold placeholder:text-text-muted/50"
+              />
+              <input
+                type="number"
+                min={0}
+                inputMode="numeric"
+                value={otpPaidAmount}
+                onChange={(e) => setOtpPaidAmount(e.target.value)}
+                placeholder="Amount paid ₹ (optional)"
                 className="bg-[#0a0003] border border-gold/20 rounded-sm px-3 py-2.5 sm:py-2 text-base sm:text-xs text-white focus:outline-none focus:border-gold placeholder:text-text-muted/50"
               />
               <input
@@ -707,6 +766,22 @@ export default function AdminBookingsPage() {
                               })
                             : ""}
                           {o.slotSummary ? ` · ${o.slotSummary}` : ""}
+                        </div>
+                      )}
+
+                      {(o.paidAmount !== undefined || o.totalAmount !== undefined) && (
+                        <div className="flex flex-wrap items-center gap-2 text-[10px] font-sans bg-[#0a0003] border border-white/5 px-2.5 py-1.5 rounded-sm">
+                          <span className="text-green-400 font-bold">
+                            Paid: ₹{(o.paidAmount || 0).toLocaleString("en-IN")}
+                          </span>
+                          {o.totalAmount !== undefined && (
+                            <>
+                              <span className="text-text-muted">·</span>
+                              <span className="text-gold font-bold">
+                                To Pay: ₹{Math.max(0, o.totalAmount - (o.paidAmount || 0)).toLocaleString("en-IN")}
+                              </span>
+                            </>
+                          )}
                         </div>
                       )}
 
@@ -1025,6 +1100,173 @@ export default function AdminBookingsPage() {
           )}
         </div>
       </div>
+
+      {/* Generate OTP + Amount Paid Modal */}
+      {otpModalRequest && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          className="fixed inset-0 z-[200] flex items-end sm:items-center justify-center bg-black/80 backdrop-blur-sm p-0 sm:p-4"
+          onClick={(e) => {
+            if (e.target === e.currentTarget && !isGeneratingOtp) {
+              setOtpModalRequest(null);
+            }
+          }}
+        >
+          <div className="bg-[#0f0005] border border-gold/30 rounded-t-xl sm:rounded-sm w-full max-w-md max-h-[92dvh] overflow-y-auto shadow-2xl animate-fade-in">
+            <div className="h-[2px] w-full bg-gradient-to-r from-transparent via-gold to-transparent" />
+            <div className="p-5 sm:p-6 space-y-4 font-sans">
+              <div className="flex items-start justify-between gap-3">
+                <div>
+                  <div className="text-[10px] text-gold uppercase tracking-[2px] font-bold">
+                    Booking Confirmation OTP
+                  </div>
+                  <h3 className="text-lg text-white font-bold mt-1">
+                    {otpModalRequest.playerName}
+                  </h3>
+                  <p className="text-[11px] text-text-muted mt-0.5">
+                    {parseLocalDate(otpModalRequest.bookingDate).toLocaleDateString("en-GB", {
+                      weekday: "short",
+                      day: "numeric",
+                      month: "short",
+                    })}{" "}
+                    · {otpModalRequest.slotLabels.join(", ")}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  aria-label="Close modal"
+                  onClick={() => setOtpModalRequest(null)}
+                  className="text-text-muted hover:text-white p-2 rounded-sm cursor-pointer bg-transparent border border-white/10"
+                >
+                  <X size={16} />
+                </button>
+              </div>
+
+              {(() => {
+                const total = otpModalRequest.totalPrice;
+                const numericPaid = Number(modalPaidAmount);
+                const validPaid = Number.isFinite(numericPaid)
+                  ? Math.max(0, Math.min(total, Math.round(numericPaid)))
+                  : 0;
+                const toBePaid = Math.max(0, total - validPaid);
+
+                return (
+                  <>
+                    <div className="bg-[#050001] border border-gold/15 rounded-sm p-3.5 space-y-2 text-xs">
+                      <div className="flex justify-between">
+                        <span className="text-text-muted">Total Ground Price</span>
+                        <span className="text-white font-bold">₹{total.toLocaleString("en-IN")}</span>
+                      </div>
+                      <div className="flex justify-between border-t border-white/5 pt-2">
+                        <span className="text-text-muted">Amount Paid</span>
+                        <span className="text-green-400 font-bold">₹{validPaid.toLocaleString("en-IN")}</span>
+                      </div>
+                      <div className="flex justify-between border-t border-white/5 pt-2">
+                        <span className="text-text-muted">To Be Paid (Balance)</span>
+                        <span className="text-gold font-bold">₹{toBePaid.toLocaleString("en-IN")}</span>
+                      </div>
+                    </div>
+
+                    <div className="space-y-2">
+                      <label className="text-[10px] text-gold uppercase tracking-[1px] font-bold block">
+                        Amount Paid by Customer (₹)
+                      </label>
+                      <input
+                        type="number"
+                        min={0}
+                        max={total}
+                        inputMode="numeric"
+                        value={modalPaidAmount}
+                        onChange={(e) => setModalPaidAmount(e.target.value)}
+                        placeholder="0"
+                        className="w-full bg-[#050001] border border-gold/30 rounded-sm px-3.5 py-2.5 text-base sm:text-sm text-white font-bold focus:outline-none focus:border-gold"
+                      />
+                      <div className="flex flex-wrap gap-2 pt-1">
+                        <button
+                          type="button"
+                          onClick={() => setModalPaidAmount("0")}
+                          className="text-[10px] px-2.5 py-1.5 rounded-sm bg-[#050001] border border-white/15 text-text-light hover:border-gold/40 cursor-pointer"
+                        >
+                          ₹0 (At Venue)
+                        </button>
+                        {total >= 1500 && total !== 1500 && (
+                          <button
+                            type="button"
+                            onClick={() => setModalPaidAmount("1500")}
+                            className="text-[10px] px-2.5 py-1.5 rounded-sm bg-[#050001] border border-gold/25 text-gold hover:bg-gold/10 cursor-pointer"
+                          >
+                            ₹1,500 (Advance)
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => setModalPaidAmount(String(total))}
+                          className="text-[10px] px-2.5 py-1.5 rounded-sm bg-green-500/10 border border-green-500/30 text-green-400 hover:bg-green-500/15 cursor-pointer"
+                        >
+                          ₹{total.toLocaleString("en-IN")} (Full Paid)
+                        </button>
+                      </div>
+                    </div>
+
+                    {(otpModalRequest.playerPhone || otpModalRequest.playerEmail) && (
+                      <label className="flex items-start gap-2.5 text-[11px] text-text-light cursor-pointer bg-[#050001] border border-white/10 p-3 rounded-sm">
+                        <input
+                          type="checkbox"
+                          checked={modalSendToCustomer}
+                          onChange={(e) => setModalSendToCustomer(e.target.checked)}
+                          className="mt-0.5 accent-gold"
+                        />
+                        <span>
+                          Send OTP, Amount Paid (₹{validPaid.toLocaleString("en-IN")}), and To Be Paid (₹
+                          {toBePaid.toLocaleString("en-IN")}) to customer via{" "}
+                          <strong className="text-white">
+                            {[
+                              otpModalRequest.playerPhone ? "WhatsApp" : "",
+                              otpModalRequest.playerEmail ? "Email" : "",
+                            ]
+                              .filter(Boolean)
+                              .join(" & ")}
+                          </strong>
+                        </span>
+                      </label>
+                    )}
+
+                    <div className="flex flex-col-reverse sm:flex-row gap-2.5 pt-2">
+                      <button
+                        type="button"
+                        disabled={isGeneratingOtp}
+                        onClick={() => setOtpModalRequest(null)}
+                        className="flex-1 btn-outline py-3 min-h-[44px] text-xs"
+                      >
+                        Cancel
+                      </button>
+                      <button
+                        type="button"
+                        disabled={isGeneratingOtp}
+                        onClick={() =>
+                          handleGenerateOtp({
+                            request: otpModalRequest,
+                            paidAmount: validPaid,
+                            sendToCustomer: modalSendToCustomer,
+                          })
+                        }
+                        className="flex-1 btn-primary py-3 min-h-[44px] text-xs"
+                      >
+                        {isGeneratingOtp
+                          ? "Generating..."
+                          : modalSendToCustomer
+                            ? "Generate & Send OTP"
+                            : "Generate OTP"}
+                      </button>
+                    </div>
+                  </>
+                );
+              })()}
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

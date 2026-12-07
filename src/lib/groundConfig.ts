@@ -62,6 +62,8 @@ export interface AdminBookingOtp {
   playerPhone?: string;
   bookingDate?: string;
   slotSummary?: string;
+  paidAmount?: number;
+  totalAmount?: number;
   notes?: string;
   status: "active" | "used" | "revoked";
   createdBy: string;

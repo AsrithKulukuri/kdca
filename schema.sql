@@ -204,6 +204,8 @@ create table if not exists ground_admin_otps (
   player_phone text,
   booking_date text,
   slot_summary text,
+  paid_amount integer default 0,
+  total_amount integer,
   notes text,
   status text not null default 'active',
   created_by text not null,
@@ -212,6 +214,9 @@ create table if not exists ground_admin_otps (
   used_at timestamptz,
   booking_id text
 );
+
+alter table ground_admin_otps add column if not exists paid_amount integer default 0;
+alter table ground_admin_otps add column if not exists total_amount integer;
 
 create index if not exists idx_ground_bookings_ground_date on ground_bookings (ground_id, booking_date);
 create index if not exists idx_ground_checkouts_created_at on ground_checkouts (created_at);

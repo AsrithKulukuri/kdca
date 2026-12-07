@@ -998,8 +998,8 @@ export async function sendBookingConfirmationEmail(params: {
         <p style="color: #e5e5e5; margin: 5px 0;"><strong>Slot Timing:</strong> ${timeSummary}</p>
         <p style="color: #e5e5e5; margin: 5px 0;"><strong>Duration:</strong> ${formatDuration(combinedHours)}</p>
         <p style="color: #e5e5e5; margin: 5px 0;"><strong>Total Ground Price:</strong> ₹${combinedPrice.toLocaleString()}</p>
-        <p style="color: #e5e5e5; margin: 5px 0;"><strong>Amount Paid:</strong> ₹${params.paidAmount.toLocaleString()}</p>
-        <p style="color: #e5e5e5; margin: 5px 0;"><strong>Balance Due at Venue:</strong> ₹${balanceDue.toLocaleString()}</p>
+        <p style="color: #4ade80; margin: 5px 0;"><strong>Amount Paid:</strong> ₹${params.paidAmount.toLocaleString()}</p>
+        <p style="color: #ffcc00; margin: 5px 0;"><strong>To Be Paid (Balance Due):</strong> ₹${balanceDue.toLocaleString()}</p>
         <p style="color: #e5e5e5; margin: 5px 0;"><strong>Method:</strong> ${methodLabel}</p>
       </div>
       <p style="color: #999; font-size: 13px;">For enquiries call ${params.ground.phone}. You can view or manage your booking from the "My Bookings" tab.</p>
@@ -1012,7 +1012,7 @@ export async function sendBookingConfirmationEmail(params: {
     `Hello ${params.playerName},`,
     `Date: ${formattedDate}`,
     `Slot: ${timeSummary} (${formatDuration(combinedHours)})`,
-    `Total: ₹${combinedPrice.toLocaleString()} | Paid: ₹${params.paidAmount.toLocaleString()} | Balance: ₹${balanceDue.toLocaleString()}`,
+    `Total: ₹${combinedPrice.toLocaleString()} | Paid: ₹${params.paidAmount.toLocaleString()} | To Be Paid: ₹${balanceDue.toLocaleString()}`,
     `Method: ${methodLabel}`,
     `Location: ${params.ground.location}`,
     `Enquiries: ${params.ground.phone}`,
@@ -1068,7 +1068,55 @@ function mapSupabaseCheckout(row: Record<string, unknown>): PendingGroundCheckou
   };
 }
 
+const ADMIN_OTP_META_REGEX = /\s*\[KDCA_AMT:paid=(\d+)(?:;total=(\d+))?\]\s*$/;
+
+function encodeAdminOtpMetaNotes(
+  notes: string | undefined,
+  paidAmount?: number,
+  totalAmount?: number
+): string | null {
+  const cleanNotes = (notes || "").replace(ADMIN_OTP_META_REGEX, "").trim();
+  const paid = typeof paidAmount === "number" && Number.isFinite(paidAmount) ? Math.max(0, Math.round(paidAmount)) : 0;
+  const total = typeof totalAmount === "number" && Number.isFinite(totalAmount) && totalAmount > 0
+    ? Math.round(totalAmount)
+    : undefined;
+  const marker = `[KDCA_AMT:paid=${paid}${total !== undefined ? `;total=${total}` : ""}]`;
+  return cleanNotes ? `${cleanNotes} ${marker}` : marker;
+}
+
+function parseAdminOtpNotesAndMeta(rawNotes: unknown): {
+  notes?: string;
+  paidAmount?: number;
+  totalAmount?: number;
+} {
+  if (typeof rawNotes !== "string" || !rawNotes.trim()) {
+    return {};
+  }
+  const match = rawNotes.match(ADMIN_OTP_META_REGEX);
+  if (!match) {
+    return { notes: rawNotes };
+  }
+  const cleanNotes = rawNotes.replace(ADMIN_OTP_META_REGEX, "").trim() || undefined;
+  const paidAmount = Number(match[1]);
+  const totalAmount = match[2] !== undefined ? Number(match[2]) : undefined;
+  return {
+    notes: cleanNotes,
+    paidAmount: Number.isFinite(paidAmount) ? paidAmount : undefined,
+    totalAmount: totalAmount !== undefined && Number.isFinite(totalAmount) ? totalAmount : undefined,
+  };
+}
+
 function mapSupabaseAdminOtp(row: Record<string, unknown>): AdminBookingOtp {
+  const parsedMeta = parseAdminOtpNotesAndMeta(row.notes);
+  const colPaid =
+    row.paid_amount !== undefined && row.paid_amount !== null && Number.isFinite(Number(row.paid_amount))
+      ? Math.max(0, Math.round(Number(row.paid_amount)))
+      : undefined;
+  const colTotal =
+    row.total_amount !== undefined && row.total_amount !== null && Number.isFinite(Number(row.total_amount))
+      ? Math.max(0, Math.round(Number(row.total_amount)))
+      : undefined;
+
   return {
     id: String(row.id),
     code: String(row.code),
@@ -1077,7 +1125,9 @@ function mapSupabaseAdminOtp(row: Record<string, unknown>): AdminBookingOtp {
     playerPhone: row.player_phone ? String(row.player_phone) : undefined,
     bookingDate: row.booking_date ? String(row.booking_date) : undefined,
     slotSummary: row.slot_summary ? String(row.slot_summary) : undefined,
-    notes: row.notes ? String(row.notes) : undefined,
+    paidAmount: colPaid !== undefined && (colPaid > 0 || parsedMeta.paidAmount === undefined) ? colPaid : parsedMeta.paidAmount,
+    totalAmount: colTotal ?? parsedMeta.totalAmount,
+    notes: parsedMeta.notes,
     status: String(row.status || "active") as AdminBookingOtp["status"],
     createdBy: String(row.created_by || "Admin"),
     createdAt: String(row.created_at || new Date().toISOString()),
@@ -1302,6 +1352,100 @@ export async function getCheckoutSession(
   };
 }
 
+async function sendAdminGeneratedOtpToCustomer(params: {
+  otp: AdminBookingOtp;
+  playerEmail?: string;
+  groundName?: string;
+}): Promise<{ whatsappSent: boolean; emailSent: boolean }> {
+  const cleanEmail = (params.playerEmail || "").trim();
+  const cleanPhone = normalizeWaPhone(params.otp.playerPhone || "");
+  if (!cleanEmail && !cleanPhone) {
+    return { whatsappSent: false, emailSent: false };
+  }
+
+  const paid = Math.max(0, Math.round(params.otp.paidAmount || 0));
+  const total =
+    typeof params.otp.totalAmount === "number" && Number.isFinite(params.otp.totalAmount)
+      ? Math.max(0, Math.round(params.otp.totalAmount))
+      : undefined;
+  const balance = total !== undefined ? Math.max(0, total - paid) : undefined;
+
+  const groundLabel = params.groundName || DEFAULT_GROUND.name;
+  const dateLabel = params.otp.bookingDate
+    ? parseLocalDate(params.otp.bookingDate).toLocaleDateString("en-GB", {
+        weekday: "short",
+        day: "numeric",
+        month: "short",
+        year: "numeric",
+      })
+    : "";
+  const slotLabel = params.otp.slotSummary || "";
+  const playerLabel = params.otp.playerName || "Player";
+
+  const paymentLines =
+    total !== undefined
+      ? [
+          `Total Amount: ₹${total.toLocaleString("en-IN")}`,
+          `Amount Paid: ₹${paid.toLocaleString("en-IN")}`,
+          `To Be Paid (Balance): ₹${balance!.toLocaleString("en-IN")}`,
+        ]
+      : [
+          `Amount Paid: ₹${paid.toLocaleString("en-IN")}`,
+          `Remaining balance (to be paid) will be shown at confirmation.`,
+        ];
+
+  const waText = [
+    `KDCA Booking Confirmation OTP: ${params.otp.code}`,
+    "",
+    `Hello ${playerLabel}, use this OTP on the checkout page to confirm your booking at ${groundLabel}${dateLabel || slotLabel ? ` (${[dateLabel, slotLabel].filter(Boolean).join(" · ")})` : ""}.`,
+    "",
+    ...paymentLines,
+    "",
+    "Valid for 30 minutes.",
+  ].join("\n");
+
+  const subject = `Ground Booking Confirmation OTP - ${groundLabel}`;
+  const html = `
+    <div style="font-family: sans-serif; max-width: 600px; margin: 0 auto; background-color: #0a0003; color: white; padding: 20px; border-radius: 8px;">
+      <h2 style="color: #ffcc00;">KDCA Ground Booking OTP</h2>
+      <p style="color: #e5e5e5;">Hello ${playerLabel},</p>
+      <p style="color: #e5e5e5;">Use this confirmation OTP on the payment page for <strong>${groundLabel}</strong>${dateLabel || slotLabel ? ` (${[dateLabel, slotLabel].filter(Boolean).join(" · ")})` : ""}:</p>
+      <div style="background-color: #1a0005; padding: 15px; border-radius: 4px; text-align: center; margin: 20px 0; border: 1px solid #330009;">
+        <span style="font-size: 32px; font-weight: bold; color: #ffcc00; letter-spacing: 5px;">${params.otp.code}</span>
+      </div>
+      <div style="background-color: #150006; padding: 14px; border-radius: 4px; border: 1px solid #C9A84C; margin: 16px 0;">
+        ${total !== undefined ? `<p style="color: #e5e5e5; margin: 4px 0;"><strong>Total Amount:</strong> ₹${total.toLocaleString("en-IN")}</p>` : ""}
+        <p style="color: #4ade80; margin: 4px 0;"><strong>Amount Paid:</strong> ₹${paid.toLocaleString("en-IN")}</p>
+        ${balance !== undefined ? `<p style="color: #ffcc00; margin: 4px 0;"><strong>To Be Paid (Balance Due):</strong> ₹${balance.toLocaleString("en-IN")}</p>` : ""}
+      </div>
+      <p style="color: #999; font-size: 12px;">This OTP expires in 30 minutes.</p>
+    </div>
+  `;
+
+  const [waSettled, mailSettled] = await Promise.allSettled([
+    cleanPhone
+      ? sendWaSenderMessage({
+          to: cleanPhone,
+          kind: "otp",
+          text: waText,
+          clientRef: `admin-otp-${params.otp.id}`,
+          idempotencyKey: `admin-otp-${params.otp.id}`,
+        })
+      : Promise.resolve(null),
+    cleanEmail
+      ? sendTransactionalEmail({
+          to: cleanEmail,
+          subject,
+          html,
+        })
+      : Promise.resolve(null),
+  ]);
+
+  const whatsappSent = waSettled.status === "fulfilled" && Boolean(waSettled.value?.success);
+  const emailSent = mailSettled.status === "fulfilled" && Boolean(mailSettled.value?.success);
+  return { whatsappSent, emailSent };
+}
+
 /** Generate a 6-digit booking confirmation OTP in the Admin Portal. */
 export async function generateAdminBookingOtp(input: {
   createdBy: string;
@@ -1310,12 +1454,23 @@ export async function generateAdminBookingOtp(input: {
   playerPhone?: string;
   bookingDate?: string;
   slotSummary?: string;
+  paidAmount?: number;
+  totalAmount?: number;
+  sendToCustomer?: boolean;
   notes?: string;
   ttlMinutes?: number;
-}): Promise<AdminBookingOtp> {
+}): Promise<AdminBookingOtp & { whatsappSent?: boolean; emailSent?: boolean }> {
   const now = Date.now();
   const ttlMs = (input.ttlMinutes || 30) * 60 * 1000;
   const code = Math.floor(100000 + Math.random() * 900000).toString();
+  const rawPaid =
+    typeof input.paidAmount === "number" && Number.isFinite(input.paidAmount)
+      ? Math.max(0, Math.round(input.paidAmount))
+      : 0;
+  const rawTotal =
+    typeof input.totalAmount === "number" && Number.isFinite(input.totalAmount) && input.totalAmount > 0
+      ? Math.round(input.totalAmount)
+      : undefined;
 
   if (isSupabaseConfigured()) {
     try {
@@ -1337,6 +1492,10 @@ export async function generateAdminBookingOtp(input: {
         }
       }
 
+      const resolvedTotal = linkedCheckout ? linkedCheckout.totalPrice : rawTotal;
+      const resolvedPaid =
+        resolvedTotal !== undefined ? Math.min(resolvedTotal, rawPaid) : rawPaid;
+
       const otpRecord: AdminBookingOtp = {
         id: `otp-${now}-${Math.random().toString(36).slice(2, 6)}`,
         code,
@@ -1347,6 +1506,8 @@ export async function generateAdminBookingOtp(input: {
         slotSummary: linkedCheckout
           ? linkedCheckout.slotLabels.join(", ")
           : input.slotSummary || undefined,
+        paidAmount: resolvedPaid,
+        totalAmount: resolvedTotal,
         notes: linkedCheckout?.notes || (input.notes || "").trim() || undefined,
         status: "active",
         createdBy: input.createdBy,
@@ -1354,7 +1515,7 @@ export async function generateAdminBookingOtp(input: {
         expiresAt: new Date(now + ttlMs).toISOString(),
       };
 
-      const { error: insErr } = await supabaseAdmin.from("ground_admin_otps").insert({
+      let insRes = await supabaseAdmin.from("ground_admin_otps").insert({
         id: otpRecord.id,
         code: otpRecord.code,
         booking_request_id: otpRecord.bookingRequestId || null,
@@ -1362,6 +1523,8 @@ export async function generateAdminBookingOtp(input: {
         player_phone: otpRecord.playerPhone || null,
         booking_date: otpRecord.bookingDate || null,
         slot_summary: otpRecord.slotSummary || null,
+        paid_amount: otpRecord.paidAmount ?? 0,
+        total_amount: otpRecord.totalAmount ?? null,
         notes: otpRecord.notes || null,
         status: otpRecord.status,
         created_by: otpRecord.createdBy,
@@ -1369,8 +1532,36 @@ export async function generateAdminBookingOtp(input: {
         expires_at: otpRecord.expiresAt,
       });
 
-      if (insErr) throw insErr;
-      return otpRecord;
+      if (insRes.error && isColumnMissingError(insRes.error)) {
+        // Legacy DB fallback when ground_admin_otps lacks paid_amount / total_amount columns
+        insRes = await supabaseAdmin.from("ground_admin_otps").insert({
+          id: otpRecord.id,
+          code: otpRecord.code,
+          booking_request_id: otpRecord.bookingRequestId || null,
+          player_name: otpRecord.playerName || null,
+          player_phone: otpRecord.playerPhone || null,
+          booking_date: otpRecord.bookingDate || null,
+          slot_summary: otpRecord.slotSummary || null,
+          notes: encodeAdminOtpMetaNotes(otpRecord.notes, otpRecord.paidAmount, otpRecord.totalAmount),
+          status: otpRecord.status,
+          created_by: otpRecord.createdBy,
+          created_at: otpRecord.createdAt,
+          expires_at: otpRecord.expiresAt,
+        });
+      }
+
+      if (insRes.error) throw insRes.error;
+
+      let dispatchStatus = { whatsappSent: false, emailSent: false };
+      if (input.sendToCustomer !== false) {
+        dispatchStatus = await sendAdminGeneratedOtpToCustomer({
+          otp: otpRecord,
+          playerEmail: linkedCheckout?.playerEmail,
+          groundName: linkedCheckout?.groundName,
+        });
+      }
+
+      return { ...otpRecord, ...dispatchStatus };
     } catch (err) {
       if (!isFallbackError(err)) throw err;
     }
@@ -1389,6 +1580,10 @@ export async function generateAdminBookingOtp(input: {
     });
   }
 
+  const resolvedTotal = linkedCheckout ? linkedCheckout.totalPrice : rawTotal;
+  const resolvedPaid =
+    resolvedTotal !== undefined ? Math.min(resolvedTotal, rawPaid) : rawPaid;
+
   const otpRecord: AdminBookingOtp = {
     id: `otp-${now}-${Math.random().toString(36).slice(2, 6)}`,
     code,
@@ -1397,6 +1592,8 @@ export async function generateAdminBookingOtp(input: {
     playerPhone: linkedCheckout?.playerPhone || (input.playerPhone || "").trim() || undefined,
     bookingDate: linkedCheckout?.bookingDate || input.bookingDate || undefined,
     slotSummary: linkedCheckout ? linkedCheckout.slotLabels.join(", ") : input.slotSummary || undefined,
+    paidAmount: resolvedPaid,
+    totalAmount: resolvedTotal,
     notes: linkedCheckout?.notes || (input.notes || "").trim() || undefined,
     status: "active",
     createdBy: input.createdBy,
@@ -1406,7 +1603,17 @@ export async function generateAdminBookingOtp(input: {
 
   db.adminOtps.unshift(otpRecord);
   saveLocalDb(db);
-  return otpRecord;
+
+  let dispatchStatus = { whatsappSent: false, emailSent: false };
+  if (input.sendToCustomer !== false) {
+    dispatchStatus = await sendAdminGeneratedOtpToCustomer({
+      otp: otpRecord,
+      playerEmail: linkedCheckout?.playerEmail,
+      groundName: linkedCheckout?.groundName,
+    });
+  }
+
+  return { ...otpRecord, ...dispatchStatus };
 }
 
 export async function listAdminOtpsAndRequests() {
@@ -1432,16 +1639,22 @@ export async function listAdminOtpsAndRequests() {
       if (otpsRes.error) throw otpsRes.error;
       if (checkoutsRes.error) throw checkoutsRes.error;
 
-      const otps = (otpsRes.data || []).map((row) => {
-        const mapped = mapSupabaseAdminOtp(row as Record<string, unknown>);
-        return {
-          ...mapped,
-          isExpired: mapped.status === "active" && Date.parse(mapped.expiresAt) < now,
-        };
-      });
       const pendingRequests = (checkoutsRes.data || []).map((row) =>
         mapSupabaseCheckout(row as Record<string, unknown>)
       );
+      const reqTotals = new Map(pendingRequests.map((r) => [r.checkoutId, r.totalPrice]));
+
+      const otps = (otpsRes.data || []).map((row) => {
+        const mapped = mapSupabaseAdminOtp(row as Record<string, unknown>);
+        const enrichedTotal =
+          mapped.totalAmount ??
+          (mapped.bookingRequestId ? reqTotals.get(mapped.bookingRequestId) : undefined);
+        return {
+          ...mapped,
+          ...(enrichedTotal !== undefined ? { totalAmount: enrichedTotal } : {}),
+          isExpired: mapped.status === "active" && Date.parse(mapped.expiresAt) < now,
+        };
+      });
 
       return { otps, pendingRequests };
     } catch (err) {
@@ -1646,6 +1859,13 @@ export async function confirmCheckoutWithAdminOtp(input: {
     };
   }
 
+  const rawOtpPaid =
+    typeof matchingOtp.paidAmount === "number" && Number.isFinite(matchingOtp.paidAmount)
+      ? matchingOtp.paidAmount
+      : 0;
+  const resolvedPaidAmount = Math.max(0, Math.min(checkout.totalPrice, Math.round(rawOtpPaid)));
+  const resolvedBalanceDue = Math.max(0, checkout.totalPrice - resolvedPaidAmount);
+
   const created = await createGroundBookings({
     groundId: checkout.groundId,
     slotIds: checkout.slotIds,
@@ -1654,7 +1874,7 @@ export async function confirmCheckoutWithAdminOtp(input: {
     playerPhone: checkout.playerPhone,
     bookingDate: checkout.bookingDate,
     notes: checkout.notes,
-    paidAmount: 0,
+    paidAmount: resolvedPaidAmount,
     paymentMethod: "admin_otp",
     adminOtpId: matchingOtp.id,
   });
@@ -1664,7 +1884,7 @@ export async function confirmCheckoutWithAdminOtp(input: {
   }
 
   if (usedSupabaseOtpStore) {
-    await supabaseAdmin
+    let updRes = await supabaseAdmin
       .from("ground_admin_otps")
       .update({
         status: "used",
@@ -1675,8 +1895,26 @@ export async function confirmCheckoutWithAdminOtp(input: {
         player_phone: checkout.playerPhone || matchingOtp.playerPhone || null,
         booking_date: checkout.bookingDate,
         slot_summary: checkout.slotLabels.join(", "),
+        paid_amount: resolvedPaidAmount,
+        total_amount: checkout.totalPrice,
       })
       .eq("id", matchingOtp.id);
+    if (updRes.error && isColumnMissingError(updRes.error)) {
+      updRes = await supabaseAdmin
+        .from("ground_admin_otps")
+        .update({
+          status: "used",
+          used_at: new Date().toISOString(),
+          booking_id: created.bookings[0]?.id || null,
+          booking_request_id: checkout.checkoutId,
+          player_name: checkout.playerName,
+          player_phone: checkout.playerPhone || matchingOtp.playerPhone || null,
+          booking_date: checkout.bookingDate,
+          slot_summary: checkout.slotLabels.join(", "),
+          notes: encodeAdminOtpMetaNotes(matchingOtp.notes, resolvedPaidAmount, checkout.totalPrice),
+        })
+        .eq("id", matchingOtp.id);
+    }
     await deleteCheckoutSessionRecord(checkout.checkoutId);
   } else {
     const freshDb = loadLocalDb();
@@ -1690,6 +1928,8 @@ export async function confirmCheckoutWithAdminOtp(input: {
       otpToMark.playerPhone = checkout.playerPhone || otpToMark.playerPhone;
       otpToMark.bookingDate = checkout.bookingDate;
       otpToMark.slotSummary = checkout.slotLabels.join(", ");
+      otpToMark.paidAmount = resolvedPaidAmount;
+      otpToMark.totalAmount = checkout.totalPrice;
     }
     freshDb.checkoutSessions = freshDb.checkoutSessions.filter(
       (c) => c.checkoutId !== checkout.checkoutId
@@ -1704,7 +1944,7 @@ export async function confirmCheckoutWithAdminOtp(input: {
     playerPhone: checkout.playerPhone,
     playerName: checkout.playerName,
     bookingDate: checkout.bookingDate,
-    paidAmount: 0,
+    paidAmount: resolvedPaidAmount,
     confirmationMethod: "admin_otp",
   });
 
@@ -1712,8 +1952,8 @@ export async function confirmCheckoutWithAdminOtp(input: {
     status: 200 as const,
     bookings: created.bookings,
     ground: created.ground,
-    paidAmount: 0,
+    paidAmount: resolvedPaidAmount,
     totalPrice: checkout.totalPrice,
-    balanceDue: checkout.totalPrice,
+    balanceDue: resolvedBalanceDue,
   };
 }
