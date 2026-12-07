@@ -82,7 +82,7 @@ export const DEFAULT_GROUND: GroundInfo = {
   slug: "deccan-cricket-ground",
   location: "SR Garden Backside Road, YSR Colony Road, Khammam",
   description: "SR Garden Backside Road, YSR Colony Road, Khammam",
-  phone: "9848662125",
+  phone: "9849292125",
   facilities: [
     "Cricket Matches",
     "Weekend Cricket Matches",

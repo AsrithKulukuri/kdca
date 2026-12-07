@@ -542,10 +542,10 @@ export default function AdminBookingsPage() {
             <div>
               <h3 className="text-xs text-gold uppercase tracking-[1.5px] font-bold flex items-center gap-2">
                 <KeyRound size={15} className="shrink-0" />
-                <span>Booking Confirmation OTPs (Phone: 9848662125)</span>
+                <span>Booking Confirmation OTPs (Phone: +91 98492 92125)</span>
               </h3>
               <p className="text-[11px] text-text-muted mt-1 leading-relaxed">
-                Generate 6-digit OTPs for players calling 9848662125 to confirm their booking on the
+                Generate 6-digit OTPs for players calling +91 98492 92125 to confirm their booking on the
                 payments page.
               </p>
             </div>

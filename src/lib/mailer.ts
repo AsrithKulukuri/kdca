@@ -1,5 +1,11 @@
 import nodemailer, { Transporter } from "nodemailer";
 import { supabaseAdmin } from "@/lib/supabase/admin";
+import {
+  htmlToWhatsAppText,
+  sanitizeClientRef,
+  sendWaSenderMessage,
+  type WaMessageKind,
+} from "@/lib/waSender";
 
 export interface SendMailInput {
   to: string;
@@ -494,34 +500,127 @@ export async function sendTransactionalEmail(input: SendMailInput): Promise<Send
   };
 }
 
-/** Send a notification email via SMTP and best-effort log to Supabase notifications_log. */
+export interface NotificationEmailOptions {
+  phone?: string;
+  whatsappText?: string;
+  sendInBoth?: boolean;
+  skipWhatsApp?: boolean;
+  kind?: WaMessageKind;
+  clientRef?: string;
+}
+
+async function resolveRecipientPhone(
+  recipientId?: string,
+  recipientType?: string
+): Promise<string | null> {
+  if (!recipientId || !recipientType) return null;
+  const table =
+    recipientType === "player"
+      ? "profiles"
+      : recipientType === "camp"
+        ? "camp_registrations"
+        : null;
+  if (!table) return null;
+
+  try {
+    const { data } = await supabaseAdmin
+      .from(table)
+      .select("phone")
+      .eq("id", recipientId)
+      .single();
+    return data && typeof data.phone === "string" && data.phone.trim() ? data.phone.trim() : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Send a notification via email and (unless skipped) mirror to WhatsApp via wa-sender.
+ */
 export async function sendNotificationEmail(
   to: string,
   subject: string,
   html: string,
   recipientId?: string,
-  recipientType?: string
+  recipientType?: string,
+  options?: NotificationEmailOptions
 ) {
-  const result = await sendTransactionalEmail({ to, subject, html });
+  const shouldMirrorWhatsApp = !options?.skipWhatsApp && options?.sendInBoth !== false;
+  const phone = shouldMirrorWhatsApp
+    ? (options?.phone || "").trim() || (await resolveRecipientPhone(recipientId, recipientType))
+    : null;
+
+  const waKind: WaMessageKind = options?.kind || "service";
+  const waText = options?.whatsappText || htmlToWhatsAppText(html, subject);
+  const waClientRef = sanitizeClientRef(
+    options?.clientRef ||
+      (recipientType && recipientId
+        ? `${recipientType}-${recipientId}`
+        : recipientType || "kdca-mail")
+  );
+
+  const [mailSettled, waSettled] = await Promise.allSettled([
+    sendTransactionalEmail({ to, subject, html }),
+    phone && waText
+      ? sendWaSenderMessage({
+          to: phone,
+          kind: waKind,
+          text: waText,
+          clientRef: waClientRef,
+        })
+      : Promise.resolve(null),
+  ]);
+
+  const mailResult: SendMailResult =
+    mailSettled.status === "fulfilled"
+      ? mailSettled.value
+      : { success: false, error: "Email dispatch exception" };
+
+  const waResult =
+    waSettled.status === "fulfilled" ? waSettled.value : null;
 
   try {
-    await supabaseAdmin.from("notifications_log").insert({
-      recipient_id: recipientId || null,
-      recipient_type: recipientType || null,
-      channel: "email",
-      message_body: `Subject: ${subject}`,
-      status: result.success ? "sent" : "failed",
-    });
+    const logs: Array<Record<string, unknown>> = [
+      {
+        recipient_id: recipientId || null,
+        recipient_type: recipientType || null,
+        channel: "email",
+        message_body: `Subject: ${subject}`,
+        status: mailResult.success ? "sent" : "failed",
+      },
+    ];
+
+    if (waResult) {
+      logs.push({
+        recipient_id: recipientId || null,
+        recipient_type: recipientType || null,
+        channel: "whatsapp",
+        message_body: waKind === "otp" ? `[OTP REDACTED] job=${waResult.jobId || "none"}` : waText,
+        status: waResult.success ? "sent" : "failed",
+      });
+    }
+
+    await supabaseAdmin.from("notifications_log").insert(logs);
   } catch (logErr) {
     console.warn("Could not write to notifications_log:", logErr);
   }
 
-  if (result.success) {
-    return { success: true, id: result.messageId, provider: result.provider };
+  const anySuccess = mailResult.success || Boolean(waResult?.success);
+  if (anySuccess) {
+    return {
+      success: true,
+      id: mailResult.messageId,
+      provider: mailResult.provider,
+      emailSuccess: mailResult.success,
+      whatsappSuccess: Boolean(waResult?.success),
+      whatsappJobId: waResult?.jobId,
+    };
   }
   return {
     success: false,
-    error: result.error || "SMTP email delivery failed",
-    provider: result.provider,
+    emailSuccess: false,
+    whatsappSuccess: false,
+    error: mailResult.error || waResult?.error || "Notification delivery failed",
+    provider: mailResult.provider,
   };
 }

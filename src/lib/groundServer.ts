@@ -3,6 +3,7 @@ import os from "os";
 import path from "path";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 import { sendTransactionalEmail } from "@/lib/mailer";
+import { normalizeWaPhone, sendWaSenderMessage } from "@/lib/waSender";
 import {
   AdminBookingOtp,
   DEFAULT_GROUND,
@@ -947,18 +948,23 @@ export async function updateGroundBookingStatus(
   saveLocalDb(db);
 }
 
-/** Shared SMTP confirmation email helper for ground bookings. */
+/** Shared confirmation Email + WhatsApp helper for confirmed ground bookings. */
 export async function sendBookingConfirmationEmail(params: {
   bookings: StoredBooking[];
   ground: GroundInfo;
   playerEmail: string;
+  playerPhone?: string;
   playerName: string;
   bookingDate: string;
   paidAmount: number;
   confirmationMethod: "razorpay" | "admin_otp" | "venue";
   razorpayPaymentId?: string;
 }) {
-  if (!params.playerEmail) return;
+  const cleanEmail = (params.playerEmail || "").trim();
+  const cleanPhone = normalizeWaPhone(
+    params.playerPhone || params.bookings[0]?.playerPhone || ""
+  );
+  if (!cleanEmail && !cleanPhone) return;
 
   const combinedHours = params.bookings.reduce((sum, b) => sum + b.totalHours, 0);
   const combinedPrice = params.bookings.reduce((sum, b) => sum + b.totalPrice, 0);
@@ -1000,13 +1006,44 @@ export async function sendBookingConfirmationEmail(params: {
     </div>
   `;
 
-  const mailRes = await sendTransactionalEmail({
-    to: params.playerEmail.trim(),
-    subject,
-    html,
-  });
-  if (!mailRes.success) {
-    console.error("Failed to send booking confirmation email:", mailRes.error);
+  const waText = [
+    `✅ Booking Confirmed - ${params.ground.name}`,
+    "",
+    `Hello ${params.playerName},`,
+    `Date: ${formattedDate}`,
+    `Slot: ${timeSummary} (${formatDuration(combinedHours)})`,
+    `Total: ₹${combinedPrice.toLocaleString()} | Paid: ₹${params.paidAmount.toLocaleString()} | Balance: ₹${balanceDue.toLocaleString()}`,
+    `Method: ${methodLabel}`,
+    `Location: ${params.ground.location}`,
+    `Enquiries: ${params.ground.phone}`,
+  ].join("\n");
+
+  const bookingRef = params.bookings[0]?.id || `booking-${Date.now()}`;
+
+  const [mailSettled, waSettled] = await Promise.allSettled([
+    cleanEmail
+      ? sendTransactionalEmail({
+          to: cleanEmail,
+          subject,
+          html,
+        })
+      : Promise.resolve(null),
+    cleanPhone
+      ? sendWaSenderMessage({
+          to: cleanPhone,
+          kind: "service",
+          text: waText,
+          clientRef: `ground-confirm-${bookingRef}`,
+          idempotencyKey: `ground-confirm-${bookingRef}`,
+        })
+      : Promise.resolve(null),
+  ]);
+
+  if (mailSettled.status === "fulfilled" && mailSettled.value && !mailSettled.value.success) {
+    console.error("Failed to send booking confirmation email:", mailSettled.value.error);
+  }
+  if (waSettled.status === "fulfilled" && waSettled.value && !waSettled.value.success) {
+    console.error("Failed to send booking confirmation WhatsApp:", waSettled.value.error);
   }
 }
 
@@ -1518,6 +1555,7 @@ export async function confirmCheckoutWithPayment(input: {
     bookings: created.bookings,
     ground: created.ground,
     playerEmail: checkout.playerEmail,
+    playerPhone: checkout.playerPhone,
     playerName: checkout.playerName,
     bookingDate: checkout.bookingDate,
     paidAmount: input.amountPaid,
@@ -1597,14 +1635,14 @@ export async function confirmCheckoutWithAdminOtp(input: {
   if (!matchingOtp) {
     return {
       status: 400 as const,
-      error: "Invalid or already used Admin OTP. Call 9848662125 to get a valid booking OTP.",
+      error: "Invalid or already used Admin OTP. Call 9849292125 to get a valid booking OTP.",
     };
   }
 
   if (Date.parse(matchingOtp.expiresAt) < now) {
     return {
       status: 400 as const,
-      error: "This Admin OTP has expired. Call 9848662125 to request a fresh OTP.",
+      error: "This Admin OTP has expired. Call 9849292125 to request a fresh OTP.",
     };
   }
 
@@ -1663,6 +1701,7 @@ export async function confirmCheckoutWithAdminOtp(input: {
     bookings: created.bookings,
     ground: created.ground,
     playerEmail: checkout.playerEmail,
+    playerPhone: checkout.playerPhone,
     playerName: checkout.playerName,
     bookingDate: checkout.bookingDate,
     paidAmount: 0,

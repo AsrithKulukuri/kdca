@@ -284,7 +284,8 @@ function GroundPaymentContent() {
     }
   };
 
-  const phoneNumber = ground?.phone || "9848662125";
+  const phoneNumber = ground?.phone || "9849292125";
+  const telHref = phoneNumber.startsWith("+") ? phoneNumber : `+91${phoneNumber.replace(/\D/g, "")}`;
 
   return (
     <div className="min-h-screen bg-[#0a0003] text-white py-6 sm:py-12 px-4 sm:px-5 md:px-10">
@@ -305,7 +306,7 @@ function GroundPaymentContent() {
           </h1>
           <p className="text-xs md:text-sm text-text-light font-sans max-w-xl mx-auto leading-relaxed">
             Pay at least ₹1,500 (or any amount up to the full ground fee) online, or call{" "}
-            <a href={`tel:${phoneNumber}`} className="text-gold font-bold underline sm:no-underline hover:underline">
+            <a href={`tel:${telHref}`} className="text-gold font-bold underline sm:no-underline hover:underline">
               {phoneNumber}
             </a>{" "}
             for an Admin Confirmation OTP.
@@ -592,7 +593,7 @@ function GroundPaymentContent() {
                   </p>
 
                   <a
-                    href={`tel:${phoneNumber}`}
+                    href={`tel:${telHref}`}
                     className="flex flex-wrap sm:flex-nowrap items-center justify-between gap-3 bg-[#050001] border border-gold/30 hover:border-gold rounded-sm p-3.5 sm:p-4 transition-colors"
                   >
                     <div className="flex items-center gap-3 min-w-0">

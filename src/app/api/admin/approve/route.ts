@@ -106,17 +106,27 @@ export async function POST(req: Request) {
           console.error('QR code loopback request error:', e)
         }
 
-        // 3. WhatsApp notification
-        if (player.age_group !== 'Senior' && player.phone) {
-          const waMsg = `Hi ${player.full_name} 🏏 Your KDCA player registration has been APPROVED!\nPlayer ID: ${player.id}\nRole: ${player.role.toUpperCase()}\nAge Group: ${player.age_group}\nScan your check-in QR code pass at selection sessions.\n— KDCA Office`
-          await sendWhatsApp(player.phone, waMsg, player.id, 'player')
-        }
-
-        // 4. Email notification (Always)
-        if (player.email) {
-          const emailHtml = approvalTemplate(player.full_name, player.id, player.role, player.age_group, qrUrl || '')
-          await sendEmail(player.email, '🏏 KDCA Player Membership Approved!', emailHtml, player.id, 'player')
-        }
+        // 3 & 4. Send BOTH WhatsApp and Email in parallel for all age groups
+        await Promise.allSettled([
+          player.phone
+            ? sendWhatsApp(
+                player.phone,
+                `Hi ${player.full_name} 🏏 Your KDCA player registration has been APPROVED!\nPlayer ID: ${player.id}\nRole: ${player.role.toUpperCase()}\nAge Group: ${player.age_group}\nScan your check-in QR code pass at selection sessions.\n— New Khammam District Cricket Association`,
+                player.id,
+                'player'
+              )
+            : Promise.resolve(null),
+          player.email
+            ? sendEmail(
+                player.email,
+                '🏏 KDCA Player Membership Approved!',
+                approvalTemplate(player.full_name, player.id, player.role, player.age_group, qrUrl || ''),
+                player.id,
+                'player',
+                { skipWhatsApp: true }
+              )
+            : Promise.resolve(null),
+        ])
 
         // 5. Flag notification sent
         await supabaseAdmin
@@ -143,17 +153,27 @@ export async function POST(req: Request) {
 
         if (updateError) throw updateError
 
-        // 2. WhatsApp notification
-        if (player.age_group !== 'Senior' && player.phone) {
-          const waMsg = `Hi ${player.full_name}, your KDCA registration was not approved.\\nReason: ${reason || 'Details mismatched'}\\nPlease register again with correct details: https://kdca.org.in/register\\n— KDCA Office`
-          await sendWhatsApp(player.phone, waMsg, player.id, 'player')
-        }
-
-        // 3. Email notification (Always)
-        if (player.email) {
-          const emailHtml = rejectionTemplate(player.full_name, reason || 'Details mismatched or documents illegible', 'https://kdca.org.in/register')
-          await sendEmail(player.email, 'KDCA Player Registration Update', emailHtml, player.id, 'player')
-        }
+        // 2 & 3. Send BOTH WhatsApp and Email in parallel
+        await Promise.allSettled([
+          player.phone
+            ? sendWhatsApp(
+                player.phone,
+                `Hi ${player.full_name}, your KDCA registration was not approved.\nReason: ${reason || 'Details mismatched'}\nPlease register again with correct details: https://kdca.org.in/register\n— New Khammam District Cricket Association`,
+                player.id,
+                'player'
+              )
+            : Promise.resolve(null),
+          player.email
+            ? sendEmail(
+                player.email,
+                'KDCA Player Registration Update',
+                rejectionTemplate(player.full_name, reason || 'Details mismatched or documents illegible', 'https://kdca.org.in/register'),
+                player.id,
+                'player',
+                { skipWhatsApp: true }
+              )
+            : Promise.resolve(null),
+        ])
 
         // 4. Audit logging
         await supabaseAdmin.from('audit_logs').insert({
@@ -210,17 +230,27 @@ export async function POST(req: Request) {
           console.error('QR code camp loopback request error:', e)
         }
 
-        // 3. WhatsApp notification
-        if (camp.phone) {
-          const waMsg = `Hi ${camp.full_name} ✅ Your Summer Elite Training Camp registration is CONFIRMED!\nCamp ID: ${camp.id}\nYour fee transaction has been verified. Present your QR check-in pass at the entrance gates.\n— KDCA Academy`
-          await sendWhatsApp(camp.phone, waMsg, camp.id, 'camp')
-        }
-
-        // 4. Email notification (Always)
-        if (camp.email) {
-          const emailHtml = campApprovalTemplate(camp.full_name, camp.id, qrUrl || '')
-          await sendEmail(camp.email, '✅ KDCA Training Camp Booking Confirmed!', emailHtml, camp.id, 'camp')
-        }
+        // 3 & 4. Send BOTH WhatsApp and Email in parallel
+        await Promise.allSettled([
+          camp.phone
+            ? sendWhatsApp(
+                camp.phone,
+                `Hi ${camp.full_name} ✅ Your Summer Elite Training Camp registration is CONFIRMED!\nCamp ID: ${camp.id}\nYour fee transaction has been verified. Present your QR check-in pass at the entrance gates.\n— New Khammam District Cricket Association`,
+                camp.id,
+                'camp'
+              )
+            : Promise.resolve(null),
+          camp.email
+            ? sendEmail(
+                camp.email,
+                '✅ KDCA Training Camp Booking Confirmed!',
+                campApprovalTemplate(camp.full_name, camp.id, qrUrl || ''),
+                camp.id,
+                'camp',
+                { skipWhatsApp: true }
+              )
+            : Promise.resolve(null),
+        ])
 
         // 5. Flag notification sent
         await supabaseAdmin
@@ -247,17 +277,27 @@ export async function POST(req: Request) {
 
         if (updateError) throw updateError
 
-        // 2. WhatsApp notification
-        if (camp.phone) {
-          const waMsg = `Hi ${camp.full_name}, your KDCA Summer Camp booking was not approved.\nReason: ${reason || 'Details mismatched'}\nYour Razorpay transaction will be reversed back to your source account.\n— KDCA Academy`
-          await sendWhatsApp(camp.phone, waMsg, camp.id, 'camp')
-        }
-
-        // 3. Email notification (Always)
-        if (camp.email) {
-          const emailHtml = rejectionTemplate(camp.full_name, reason || 'Profile details mismatched or portrait photo incorrect', 'https://kdca.org.in/register/camp')
-          await sendEmail(camp.email, 'KDCA Training Camp Registration Update', emailHtml, camp.id, 'camp')
-        }
+        // 2 & 3. Send BOTH WhatsApp and Email in parallel
+        await Promise.allSettled([
+          camp.phone
+            ? sendWhatsApp(
+                camp.phone,
+                `Hi ${camp.full_name}, your KDCA Summer Camp booking was not approved.\nReason: ${reason || 'Details mismatched'}\nYour Razorpay transaction will be reversed back to your source account.\n— New Khammam District Cricket Association`,
+                camp.id,
+                'camp'
+              )
+            : Promise.resolve(null),
+          camp.email
+            ? sendEmail(
+                camp.email,
+                'KDCA Training Camp Registration Update',
+                rejectionTemplate(camp.full_name, reason || 'Profile details mismatched or portrait photo incorrect', 'https://kdca.org.in/register/camp'),
+                camp.id,
+                'camp',
+                { skipWhatsApp: true }
+              )
+            : Promise.resolve(null),
+        ])
 
         // 4. Audit logging
         await supabaseAdmin.from('audit_logs').insert({

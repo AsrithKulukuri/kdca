@@ -685,7 +685,22 @@ export async function sendNotification(
   event: "approved" | "rejected" | "custom",
   customBody: string | null = null
 ): Promise<void> {
-  // Backwards compatibility placeholder (real administrative notifications execute in server API controllers)
+  if (typeof window === "undefined") return;
+  try {
+    await fetch("/api/admin/notify", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        mode: "single",
+        recipientId,
+        recipientType: type,
+        event,
+        customBody,
+      }),
+    });
+  } catch (err) {
+    console.warn("Notification resend failed:", err);
+  }
 }
 
 export async function bulkBroadcastMock(
@@ -694,8 +709,25 @@ export async function bulkBroadcastMock(
   channel: "whatsapp" | "email" | "both",
   message: string
 ): Promise<number> {
-  // Backwards compatibility broadcast placeholder
-  return 0;
+  if (typeof window === "undefined") return 0;
+  try {
+    const res = await fetch("/api/admin/notify", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        mode: "broadcast",
+        recipientType,
+        filters: filterQuery || {},
+        channel,
+        message,
+      }),
+    });
+    const data = await res.json().catch(() => ({}));
+    return res.ok && typeof data.sentCount === "number" ? data.sentCount : 0;
+  } catch (err) {
+    console.warn("Bulk broadcast failed:", err);
+    return 0;
+  }
 }
 
 export async function markPlayerSelfAttendance(playerId: string, location: string): Promise<{ success: boolean; message: string }> {

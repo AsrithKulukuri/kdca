@@ -1,66 +1,98 @@
-import { NextResponse } from 'next/server'
-import twilio from 'twilio'
-import { supabaseAdmin } from '@/lib/supabase/admin'
+import { NextResponse } from "next/server";
+import { supabaseAdmin } from "@/lib/supabase/admin";
+import {
+  sanitizeClientRef,
+  sanitizeWaText,
+  sendWaSenderMessage,
+  type WaMessageKind,
+} from "@/lib/waSender";
 
+export interface SendWhatsAppOptions {
+  kind?: WaMessageKind;
+  clientRef?: string;
+  idempotencyKey?: string;
+}
+
+/**
+ * Send a WhatsApp notification via wa-sender (`POST /v1/send`) and best-effort log status without PII.
+ */
 export async function sendWhatsApp(
-  phone: string, 
-  message: string, 
-  recipientId?: string, 
-  recipientType?: string
+  phone: string,
+  message: string,
+  recipientId?: string,
+  recipientType?: string,
+  options?: SendWhatsAppOptions
 ) {
+  const kind: WaMessageKind = options?.kind || "service";
+  const clientRef = sanitizeClientRef(
+    options?.clientRef ||
+      (recipientType && recipientId
+        ? `${recipientType}-${recipientId}`
+        : recipientType || "kdca-notify")
+  );
+
+  const waResult = await sendWaSenderMessage({
+    to: phone,
+    kind,
+    text: message,
+    clientRef,
+    idempotencyKey: options?.idempotencyKey,
+  });
+
+  const loggedBody =
+    kind === "otp"
+      ? `[OTP REDACTED] job=${waResult.jobId || "none"}`
+      : sanitizeWaText(message);
+
   try {
-    const cleanPhone = phone.replace(/[^0-9]/g, '')
-    const toPhone = cleanPhone.startsWith('91') && cleanPhone.length > 10
-      ? `whatsapp:+${cleanPhone}`
-      : `whatsapp:+91${cleanPhone}`
-
-    // Lazily initialize Twilio client inside helper
-    const client = twilio(
-      process.env.TWILIO_ACCOUNT_SID || 'AC_dummy_sid',
-      process.env.TWILIO_AUTH_TOKEN || 'dummy_token'
-    )
-
-    const result = await client.messages.create({
-      from: process.env.TWILIO_WHATSAPP_FROM || 'whatsapp:+14155238886',
-      to: toPhone,
-      body: message
-    })
-
-    // Log success to notifications_log
-    await supabaseAdmin.from('notifications_log').insert({
+    await supabaseAdmin.from("notifications_log").insert({
       recipient_id: recipientId || null,
       recipient_type: recipientType || null,
-      channel: 'whatsapp',
-      message_body: message,
-      status: 'sent'
-    })
-
-    return { success: true, messageId: result.sid }
-  } catch (error: any) {
-    console.error('Twilio WhatsApp error:', error)
-    
-    // Log failure to notifications_log
-    await supabaseAdmin.from('notifications_log').insert({
-      recipient_id: recipientId || null,
-      recipient_type: recipientType || null,
-      channel: 'whatsapp',
-      message_body: message,
-      status: 'failed'
-    })
-
-    return { success: false, error: error.message || error }
+      channel: "whatsapp",
+      message_body: loggedBody,
+      status: waResult.success ? "sent" : "failed",
+    });
+  } catch (logErr) {
+    console.warn("Could not write WhatsApp log to notifications_log:", logErr);
   }
+
+  if (waResult.success) {
+    return {
+      success: true,
+      jobId: waResult.jobId,
+      sessionId: waResult.sessionId,
+      status: waResult.status,
+    };
+  }
+
+  return {
+    success: false,
+    error: waResult.error || "WhatsApp dispatch failed",
+    retryable: waResult.retryable,
+  };
 }
 
 export async function POST(req: Request) {
   try {
-    const { phone, message, recipientId, recipientType } = await req.json()
+    const { phone, message, recipientId, recipientType, kind, clientRef, idempotencyKey } =
+      await req.json();
+
     if (!phone || !message) {
-      return NextResponse.json({ success: false, error: 'Phone and message are required' }, { status: 400 })
+      return NextResponse.json(
+        { success: false, error: "Phone and message are required" },
+        { status: 400 }
+      );
     }
-    const result = await sendWhatsApp(phone, message, recipientId, recipientType)
-    return NextResponse.json(result)
-  } catch (error: any) {
-    return NextResponse.json({ success: false, error: error.message }, { status: 500 })
+
+    const result = await sendWhatsApp(phone, message, recipientId, recipientType, {
+      kind: kind === "otp" ? "otp" : "service",
+      clientRef,
+      idempotencyKey,
+    });
+
+    return NextResponse.json(result, { status: result.success ? 200 : 502 });
+  } catch (error: unknown) {
+    const msg = error instanceof Error ? error.message : "Failed to send WhatsApp message";
+    return NextResponse.json({ success: false, error: msg }, { status: 500 });
   }
 }

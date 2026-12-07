@@ -256,11 +256,16 @@ export default function BookGroundPage() {
       toast.error("Please enter a valid email address to receive the OTP.");
       return;
     }
+    const cleanPhoneDigits = playerPhone.replace(/\D/g, "");
+    if (cleanPhoneDigits.length < 10) {
+      toast.error("Please enter a valid 10-digit WhatsApp / phone number to receive the OTP.");
+      return;
+    }
     setIsSendingOtp(true);
     router.prefetch("/book/payment");
 
     try {
-      // Send OTP immediately while verifying latest slot availability in parallel
+      // Send OTP to both Email and WhatsApp while verifying latest slot availability in parallel
       const otpPromise = fetchWithTimeout(
         "/api/grounds/otp/send",
         {
@@ -268,6 +273,7 @@ export default function BookGroundPage() {
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             email: playerEmail.trim(),
+            phone: playerPhone.trim(),
             playerName: playerName.trim(),
             groundName: ground.name,
             date: parseLocalDate(selectedDate).toLocaleDateString("en-GB", {
@@ -318,10 +324,10 @@ export default function BookGroundPage() {
       if (res.ok && data.success) {
         if (data.devOtp) {
           setDevOtpHint({ otp: data.devOtp, warning: data.warning });
-          toast.success("Dev OTP generated (see modal — email key unauthorized)");
+          toast.success("Dev OTP generated (see modal — configure WA_SENDER / email in .env.local)");
         } else {
           setDevOtpHint(null);
-          toast.success("OTP sent to your email.");
+          toast.success(data.message || "OTP sent to your email and WhatsApp.");
         }
         setShowOtpInput(true);
       } else {
@@ -527,7 +533,7 @@ export default function BookGroundPage() {
                     <span>9:00 AM – 1:00 PM &amp; 2:00 PM – 5:30 PM</span>
                   </div>
                   <a
-                    href={`tel:${ground.phone}`}
+                    href={`tel:${ground.phone.startsWith("+") ? ground.phone : `+91${ground.phone.replace(/\D/g, "")}`}`}
                     className="bg-[#050001] border border-gold/15 hover:border-gold/40 px-3 sm:px-3.5 py-2 rounded-sm flex items-center gap-2 text-text-light transition-colors"
                   >
                     <Phone size={13} className="text-gold shrink-0" />
@@ -906,7 +912,7 @@ export default function BookGroundPage() {
                   </div>
                   <div>
                     <label className="text-[10px] text-text-muted uppercase tracking-[1px] mb-1.5 block flex items-center gap-1">
-                      <Phone size={10} /> Phone Number
+                      <Phone size={10} /> WhatsApp / Phone Number *
                     </label>
                     <input
                       type="tel"
@@ -914,7 +920,7 @@ export default function BookGroundPage() {
                       autoComplete="tel"
                       value={playerPhone}
                       onChange={(e) => setPlayerPhone(e.target.value)}
-                      placeholder="Enter phone number"
+                      placeholder="10-digit WhatsApp number for OTP"
                       className="w-full bg-[#050001] border border-gold/20 rounded-sm py-3 sm:py-2.5 px-3 text-base sm:text-xs text-white focus:outline-none focus:border-gold placeholder:text-text-muted/50"
                     />
                   </div>
@@ -938,6 +944,10 @@ export default function BookGroundPage() {
                       toast.error("Please enter your name and email.");
                       return;
                     }
+                    if (playerPhone.replace(/\D/g, "").length < 10) {
+                      toast.error("Please enter a valid 10-digit WhatsApp / phone number.");
+                      return;
+                    }
                     setShowConfirmModal(true);
                     setShowOtpInput(false);
                     setOtp("");
@@ -951,7 +961,7 @@ export default function BookGroundPage() {
                 </button>
 
                 <p className="text-[9px] text-text-muted font-sans text-center italic">
-                  After Email OTP verification, pay ₹1,500 minimum (or up to full price) online or call 9848662125 for an Admin OTP.
+                  After Email &amp; WhatsApp OTP verification, pay ₹1,500 minimum (or up to full price) online or call +91 98492 92125 for an Admin OTP.
                 </p>
               </div>
             )}
@@ -1130,6 +1140,12 @@ export default function BookGroundPage() {
                 <span className="text-text-muted shrink-0">Email</span>
                 <span className="text-white font-bold text-right break-all">{playerEmail}</span>
               </div>
+              {playerPhone && (
+                <div className="flex justify-between gap-4 border-t border-white/5 pt-2">
+                  <span className="text-text-muted shrink-0">WhatsApp</span>
+                  <span className="text-white font-bold text-right">{playerPhone}</span>
+                </div>
+              )}
               <div className="flex justify-between border-t border-gold/15 pt-3 mt-2">
                 <span className="text-gold font-bold">
                   {totalPrice > 0 ? "Total" : "Payment"}
@@ -1168,7 +1184,14 @@ export default function BookGroundPage() {
                   className="w-full bg-[#050001] border border-gold/30 rounded-sm py-3.5 sm:py-4 px-4 text-center text-xl text-white font-bold tracking-[6px] sm:tracking-[10px] focus:outline-none focus:border-gold"
                 />
                 <p className="text-[10px] text-text-muted font-sans text-center mt-3 break-words">
-                  OTP sent to <strong className="text-white">{playerEmail}</strong>.
+                  OTP sent to <strong className="text-white">{playerEmail}</strong>
+                  {playerPhone ? (
+                    <>
+                      {" & "}
+                      <strong className="text-white">{playerPhone}</strong>
+                    </>
+                  ) : null}
+                  .
                   <button
                     onClick={handleSendOtp}
                     disabled={isSendingOtp}
@@ -1180,7 +1203,7 @@ export default function BookGroundPage() {
               </div>
             ) : (
               <p className="text-[10px] text-text-muted font-sans text-center mt-4 italic">
-                A One-Time Password will be sent to your email to verify this booking.
+                A One-Time Password will be sent to your email and WhatsApp to verify this booking.
               </p>
             )}
 
